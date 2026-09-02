@@ -1,0 +1,88 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode user state and local build products
+DerivedData/
+build/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+# Package.resolved is intentionally committed for reproducible app/server builds.
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# Test and coverage output
+*.xcresult
+coverage/
+coverage.json
+lcov.info
+
+# Local IDE state
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local
+Secrets.xcconfig
+Local.xcconfig
+*.private.xcconfig
+
+# Apple signing material and exported credentials
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.pfx
+*.cer
+*.key
+*.pem
+AuthKey_*.p8
+*.jks
+
+# Service configuration that must be injected by CI or local setup
+GoogleService-Info.plist
+
+# Vapor/server runtime output
+Logs/
+*.log
+Public/uploads/
+Resources/receipts/
+
+# Local database and queue volumes
+postgres-data/
+redis-data/
+.docker/
+
+# Dependency managers not used by this project
+Pods/
+Carthage/Build/
+
+# Fastlane local output
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
+
+/AGENTS.md

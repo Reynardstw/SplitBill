@@ -1,0 +1,103 @@
+name: Backend
+
+on:
+  pull_request:
+    paths:
+      - "splitbill-backend/**"
+      - ".github/workflows/backend.yml"
+  push:
+    branches: [main]
+    paths:
+      - "splitbill-backend/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: "Deploy the verified image to production"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: swift:6.3-noble
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: vapor_username
+          POSTGRES_PASSWORD: vapor_password
+          POSTGRES_DB: splitbill_test
+        options: >-
+          --health-cmd "pg_isready -U vapor_username -d splitbill_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: splitbill-backend
+    env:
+      RUN_INTEGRATION_TESTS: "1"
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: splitbill_test
+      DATABASE_USERNAME: vapor_username
+      DATABASE_PASSWORD: vapor_password
+      REDIS_URL: redis://redis:6379
+      JWT_SIGNING_KEY: ci-signing-key-at-least-32-characters-long
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve pinned dependencies
+        run: swift package resolve --force-resolved-versions
+      - name: Build with warnings as errors
+        run: swift build
+      - name: Unit and PostgreSQL integration tests
+        run: swift test --skip-build
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build production image
+        uses: docker/build-push-action@v6
+        with:
+          context: splitbill-backend
+          push: false
+          tags: splitbill-backend:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: docker
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Staging deployment placeholder
+        run: echo "Configure the selected hosting provider and deploy image ${{ github.sha }} here."
+
+  production:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
+    needs: docker
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Production deployment placeholder
+        run: echo "The production GitHub Environment must require manual reviewer approval."

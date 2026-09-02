@@ -1,0 +1,71 @@
+import Foundation
+
+struct ReceiptTextLine: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let text: String
+    let confidence: Float
+    let page: Int
+
+    init(id: UUID = UUID(), text: String, confidence: Float, page: Int = 0) {
+        self.id = id
+        self.text = text
+        self.confidence = confidence
+        self.page = page
+    }
+
+    var hasLowConfidence: Bool { confidence < 0.75 }
+}
+
+struct ParsedReceiptItem: Identifiable, Equatable, Sendable {
+    let id: UUID
+    var name: String
+    var quantity: Int
+    var totalPrice: Int64
+    let sourceLineID: UUID
+    let hasLowConfidence: Bool
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        quantity: Int,
+        totalPrice: Int64,
+        sourceLineID: UUID,
+        hasLowConfidence: Bool
+    ) {
+        self.id = id
+        self.name = name
+        self.quantity = quantity
+        self.totalPrice = totalPrice
+        self.sourceLineID = sourceLineID
+        self.hasLowConfidence = hasLowConfidence
+    }
+}
+
+struct ReceiptDraft: Equatable, Sendable {
+    var merchantName: String?
+    var items: [ParsedReceiptItem]
+    var subtotal: Int64?
+    var discount: Int64
+    var tax: Int64
+    var service: Int64
+    var total: Int64?
+    var reviewLines: [ReceiptTextLine]
+}
+
+enum ReceiptImportError: LocalizedError, Sendable {
+    case noImage
+    case noText
+    case duplicate
+    case cameraUnavailable
+    case cameraPermissionDenied
+
+    var errorDescription: String? {
+        switch self {
+        case .noImage: "Tidak ada gambar struk yang dapat diproses."
+        case .noText: "Teks struk tidak terbaca. Coba scan ulang dengan cahaya lebih baik atau isi manual."
+        case .duplicate: "Struk yang sama sudah dipindai pada sesi ini."
+        case .cameraUnavailable: "Document scanner tidak tersedia di perangkat ini. Gunakan foto dari galeri."
+        case .cameraPermissionDenied: "Akses kamera ditolak. Aktifkan di Settings atau gunakan foto dari galeri."
+        }
+    }
+}

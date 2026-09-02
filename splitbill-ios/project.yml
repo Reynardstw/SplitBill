@@ -1,0 +1,79 @@
+name: SplitBill
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    SPLITBILL_API_BASE_URL: "http://127.0.0.1:8080/api/v1"
+configs:
+  Debug: debug
+  Release: release
+targets:
+  SplitBill:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Core
+      - path: Domain
+      - path: Features
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.SplitBill
+        PRODUCT_NAME: SplitBill
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SplitBill
+        INFOPLIST_KEY_NSCameraUsageDescription: "SplitBill menggunakan kamera untuk memindai struk yang Anda pilih. Gambar diproses di perangkat dan tidak disimpan secara default."
+        INFOPLIST_KEY_SPLITBILL_API_BASE_URL: "$(SPLITBILL_API_BASE_URL)"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+  SplitBillTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: SplitBill
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.SplitBillTests
+        GENERATE_INFOPLIST_FILE: YES
+  SplitBillUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: SplitBill
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.SplitBillUITests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SplitBill:
+    build:
+      targets:
+        SplitBill: all
+        SplitBillTests: [test]
+    test:
+      targets:
+        - SplitBillTests
+        - SplitBillUITests
+      gatherCoverageData: true
+    run:
+      config: Debug
+    archive:
+      config: Release
