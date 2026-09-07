@@ -12,7 +12,7 @@ struct AppEnvironment: Sendable {
     @MainActor
     static func live(bundle: Bundle = .main) -> AppEnvironment {
         let configured = bundle.object(forInfoDictionaryKey: "SPLITBILL_API_BASE_URL") as? String
-        let rawURL = configured ?? "https://punch-beatles-customise-census.trycloudflare.com/api/v1"
+        let rawURL = configured ?? "https://splitbill-production-ab40.up.railway.app/api/v1"
         guard let baseURL = URL(string: rawURL.hasSuffix("/") ? rawURL : "\(rawURL)/") else {
             preconditionFailure("SPLITBILL_API_BASE_URL is invalid")
         }
