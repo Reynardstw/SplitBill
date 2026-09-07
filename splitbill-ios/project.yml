@@ -2,7 +2,14 @@ name: SplitBill
 options:
   bundleIdPrefix: com.example
   deploymentTarget:
-    iOS: "18.0"
+    # Disinkronkan ke 26.0 supaya SAMA dengan project.pbxproj yang sudah
+    # ter-generate/diedit di Xcode -- sebelumnya file ini bilang 18.0 padahal
+    # project.pbxproj beneran ke-set 26.0 (Xcode menawarkan upgrade otomatis
+    # saat project dibuka), yang bikin keduanya tidak sinkron dan bisa
+    # tertimpa balik ke 18.0 kalau ada yang jalankan `xcodegen generate`
+    # tanpa sadar. Konsekuensi: app ini sekarang hanya untuk device yang bisa
+    # update ke iOS 26+, bukan iOS 18 seperti sebelumnya.
+    iOS: "26.0"
   xcodeVersion: "26.0"
   createIntermediateGroups: true
 settings:

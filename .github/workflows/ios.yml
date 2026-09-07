@@ -20,7 +20,12 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
+    # macos-15 tidak lagi cocok -- SDK-nya cuma sampai iOS 18.5.99, sedangkan
+    # project ini (project.yml + project.pbxproj) sekarang mentarget iOS 26.0
+    # (lihat komentar di project.yml). macos-26 sudah GA sejak Feb 2026 dan
+    # membawa Xcode 26.x dengan iOS SDK 26 penuh -- lihat actions/runner-images
+    # macos-26-Readme.md.
+    runs-on: macos-26
     defaults:
       run:
         working-directory: splitbill-ios
@@ -36,10 +41,14 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
+          # "iPhone 16" sudah tidak ada di daftar simulator image macos-26
+          # (device generasi lama digantikan iPhone 17-series/iPhone Air/
+          # iPhone 16e di image ini) -- pakai "iPhone 17" yang tersedia di
+          # semua versi Xcode 26.x pada image ini.
           xcodebuild test \
             -project SplitBill.xcodeproj \
             -scheme SplitBill \
-            -destination "platform=iOS Simulator,name=iPhone 16" \
+            -destination "platform=iOS Simulator,name=iPhone 17" \
             -resultBundlePath TestResults.xcresult
 
       - name: Upload test results
