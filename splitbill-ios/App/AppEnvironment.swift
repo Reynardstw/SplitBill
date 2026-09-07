@@ -6,12 +6,13 @@ struct AppEnvironment: Sendable {
     let friendships: any FriendshipClient
     let groups: any GroupClient
     let expenses: any ExpenseClient
+    let me: any MeClient
     let receiptImporter: any ReceiptImporter
 
     @MainActor
     static func live(bundle: Bundle = .main) -> AppEnvironment {
         let configured = bundle.object(forInfoDictionaryKey: "SPLITBILL_API_BASE_URL") as? String
-        let rawURL = configured ?? "http://127.0.0.1:8080/api/v1"
+        let rawURL = configured ?? "https://punch-beatles-customise-census.trycloudflare.com/api/v1"
         guard let baseURL = URL(string: rawURL.hasSuffix("/") ? rawURL : "\(rawURL)/") else {
             preconditionFailure("SPLITBILL_API_BASE_URL is invalid")
         }
@@ -21,6 +22,7 @@ struct AppEnvironment: Sendable {
             friendships: LiveFriendshipClient(api: api),
             groups: LiveGroupClient(api: api),
             expenses: LiveExpenseClient(api: api),
+            me: LiveMeClient(api: api),
             receiptImporter: VisionReceiptImporter()
         )
     }
@@ -30,8 +32,15 @@ struct AppEnvironment: Sendable {
         friendships: PreviewFriendshipClient(),
         groups: PreviewGroupClient(),
         expenses: PreviewExpenseClient(),
+        me: PreviewMeClient(),
         receiptImporter: PreviewReceiptImporter()
     )
+}
+
+private struct PreviewMeClient: MeClient {
+    func recentBills() async throws -> RecentBillsSummary {
+        .init(youAreOwedTotal: 0, youOweTotal: 0, bills: [])
+    }
 }
 
 private struct PreviewReceiptImporter: ReceiptImporter {
@@ -44,6 +53,7 @@ private struct PreviewFriendshipClient: FriendshipClient {
     func accept(id: UUID) async throws -> Friendship { throw APIError.invalidResponse }
     func reject(id: UUID) async throws -> Friendship { throw APIError.invalidResponse }
     func block(id: UUID) async throws -> Friendship { throw APIError.invalidResponse }
+    func remove(id: UUID) async throws { throw APIError.invalidResponse }
 }
 
 private struct AppEnvironmentKey: EnvironmentKey {
@@ -80,6 +90,7 @@ private struct PreviewGroupClient: GroupClient {
     }
     func addMember(groupID: UUID, email: String) async throws -> GroupParticipant { throw APIError.invalidResponse }
     func addGuest(groupID: UUID, name: String) async throws -> GroupParticipant { throw APIError.invalidResponse }
+    func leaveGroup(groupID: UUID) async throws { throw APIError.invalidResponse }
 }
 
 private struct PreviewExpenseClient: ExpenseClient {
@@ -88,6 +99,7 @@ private struct PreviewExpenseClient: ExpenseClient {
     func expense(id: UUID) async throws -> ExpenseDetail { throw APIError.invalidResponse }
     func claim(itemID: UUID, participantID: UUID) async throws -> ExpenseMutationResponse { throw APIError.invalidResponse }
     func markNoItems(expenseID: UUID) async throws -> ExpenseMutationResponse { throw APIError.invalidResponse }
+    func respond(expenseID: UUID, participantID: UUID, decision: AssignmentDecision) async throws -> ExpenseMutationResponse { throw APIError.invalidResponse }
     func markTransferred(settlementID: UUID, adjustment: Bool) async throws -> SettlementActionResponse { throw APIError.invalidResponse }
     func confirmReceived(settlementID: UUID, adjustment: Bool) async throws -> SettlementActionResponse { throw APIError.invalidResponse }
     func createGuestReport(expenseID: UUID, participant: ExpenseParticipant) async throws -> GuestReportLink { throw APIError.invalidResponse }

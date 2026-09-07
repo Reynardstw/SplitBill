@@ -11,14 +11,21 @@ func configure(_ app: Application) async throws {
     // uncomment to serve files from /Public folder
     // app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
 
-    app.databases.use(DatabaseConfigurationFactory.postgres(configuration: .init(
-        hostname: Environment.get("DATABASE_HOST") ?? "localhost",
-        port: Environment.get("DATABASE_PORT").flatMap(Int.init(_:)) ?? SQLPostgresConfiguration.ianaPortNumber,
-        username: Environment.get("DATABASE_USERNAME") ?? "vapor_username",
-        password: Environment.get("DATABASE_PASSWORD") ?? "vapor_password",
-        database: Environment.get("DATABASE_NAME") ?? "vapor_database",
-        tls: .prefer(try .init(configuration: .clientDefault)))
-    ), as: .psql)
+    // Managed Postgres providers (e.g. Neon) issue a single connection URL rather than
+    // separate host/port/user/password fields. Prefer DATABASE_URL when it is set; fall back
+    // to the discrete fields for local docker-compose development.
+    if let databaseURL = Environment.get("DATABASE_URL") {
+        app.databases.use(try DatabaseConfigurationFactory.postgres(url: databaseURL), as: .psql)
+    } else {
+        app.databases.use(DatabaseConfigurationFactory.postgres(configuration: .init(
+            hostname: Environment.get("DATABASE_HOST") ?? "localhost",
+            port: Environment.get("DATABASE_PORT").flatMap(Int.init(_:)) ?? SQLPostgresConfiguration.ianaPortNumber,
+            username: Environment.get("DATABASE_USERNAME") ?? "vapor_username",
+            password: Environment.get("DATABASE_PASSWORD") ?? "vapor_password",
+            database: Environment.get("DATABASE_NAME") ?? "vapor_database",
+            tls: .prefer(try .init(configuration: .clientDefault)))
+        ), as: .psql)
+    }
 
     let developmentSigningKey = "development-only-change-me-please"
     let jwtSigningKey = Environment.get("JWT_SIGNING_KEY") ?? developmentSigningKey
@@ -52,6 +59,7 @@ func configure(_ app: Application) async throws {
     app.migrations.add(CreateExpenseEditLog())
     app.migrations.add(AddExpenseEditLogActorKind())
     app.migrations.add(CreateGuestReportTokens())
+    app.migrations.add(AddExpenseParticipantRejection())
 
     // register routes
     try routes(app)

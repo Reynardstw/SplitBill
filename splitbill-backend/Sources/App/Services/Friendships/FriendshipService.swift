@@ -67,6 +67,21 @@ struct FriendshipService: Sendable {
         return friendship
     }
 
+    /// Hapus friendship secara permanen (unfriend) — beda dari `block` di
+    /// `transition(...)`: row-nya benar-benar dihapus, bukan cuma ganti
+    /// status, jadi kedua pihak bisa saling `sendRequest` lagi nanti kalau
+    /// mau. Boleh dipanggil siapa pun yang jadi salah satu pihak, di status
+    /// apapun (pending, accepted, atau rejected sekalipun).
+    func remove(friendshipID: UUID, actorID: UUID, on database: any Database) async throws {
+        guard let friendship = try await Friendship.find(friendshipID, on: database) else {
+            throw APIError(status: .notFound, code: "friendship_not_found", message: "Friendship tidak ditemukan.")
+        }
+        guard friendship.$requester.id == actorID || friendship.$addressee.id == actorID else {
+            throw APIError.unauthorized
+        }
+        try await friendship.delete(on: database)
+    }
+
     func list(for userID: UUID, status: FriendshipStatus?, pageRequest: PageRequest, on database: any Database) async throws -> Page<Friendship> {
         let query = Friendship.query(on: database)
             .group(.or) {

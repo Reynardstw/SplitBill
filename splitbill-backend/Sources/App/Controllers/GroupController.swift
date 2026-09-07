@@ -11,6 +11,7 @@ struct GroupController: RouteCollection, Sendable {
         groups.get(":groupID", use: detail)
         groups.post(":groupID", "members", use: addMember)
         groups.post(":groupID", "guests", use: addGuest)
+        groups.delete(":groupID", "members", "me", use: leave)
     }
 
     private func create(request: Request) async throws -> GroupDetailResponse {
@@ -52,5 +53,14 @@ struct GroupController: RouteCollection, Sendable {
         let member = try await service.addGuest(groupID: groupID, name: input.name, actorID: userID, on: request.db)
         try await member.$participant.load(on: request.db)
         return try .init(member: member)
+    }
+
+    /// Keluar dari grup. Kalau yang keluar adalah creator, seluruh grup ikut
+    /// terhapus (lihat `GroupService.leave` — belum ada transfer ownership).
+    private func leave(request: Request) async throws -> HTTPStatus {
+        let groupID = try request.parameters.require("groupID", as: UUID.self)
+        let userID = try request.auth.require(User.self).requireID()
+        try await service.leave(groupID: groupID, actorID: userID, on: request.db)
+        return .noContent
     }
 }

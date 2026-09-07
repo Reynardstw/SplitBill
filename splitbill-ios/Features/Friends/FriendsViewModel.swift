@@ -49,7 +49,13 @@ final class FriendsViewModel {
 
     func accept(_ friendship: Friendship) async { _ = await transition(friendship, using: client.accept) }
     func reject(_ friendship: Friendship) async { _ = await transition(friendship, using: client.reject) }
-    func block(_ friendship: Friendship) async { _ = await transition(friendship, using: client.block) }
+
+    /// Swipe-to-delete di `FriendsScreen` — unfriend PERMANEN (hapus row
+    /// friendship-nya), bukan block. Beda dari `block` yang lama: setelah
+    /// ini, kedua pihak bisa saling kirim friend request lagi kalau mau.
+    func remove(_ friendship: Friendship) async {
+        _ = await mutate { try await client.remove(id: friendship.id) }
+    }
 
     private func transition(
         _ friendship: Friendship,

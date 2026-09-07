@@ -3,6 +3,10 @@ import SwiftUI
 struct GroupsScreen: View {
     @State private var model: GroupsViewModel
     @State private var showsCreateGroup = false
+    /// Grup yang mau di-swipe-hapus SEDANG dikonfirmasi lewat alert — hanya
+    /// dipakai untuk kasus admin (leave = hapus grup total, jadi butuh
+    /// konfirmasi ekstra sebelum benar-benar terjadi).
+    @State private var groupPendingDeleteConfirmation: GroupSummary?
     @Environment(AppRouter.self) private var router
     let onSignOut: @MainActor () async -> Void
 
@@ -28,7 +32,31 @@ struct GroupsScreen: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Hapus", systemImage: "trash", role: .destructive) {
+                        if group.role == .admin {
+                            groupPendingDeleteConfirmation = group
+                        } else {
+                            Task { await model.leave(group) }
+                        }
+                    }
+                }
             }
+        }
+        .alert(
+            "Hapus grup ini?",
+            isPresented: Binding(
+                get: { groupPendingDeleteConfirmation != nil },
+                set: { if !$0 { groupPendingDeleteConfirmation = nil } }
+            ),
+            presenting: groupPendingDeleteConfirmation
+        ) { group in
+            Button("Hapus", role: .destructive) {
+                Task { await model.leave(group) }
+            }
+            Button("Batal", role: .cancel) {}
+        } message: { group in
+            Text("Kamu admin grup \"\(group.name)\". Menghapusnya akan menghapus grup ini untuk SEMUA anggota, bukan cuma kamu.")
         }
         .overlay {
             if model.isLoading && model.groups.isEmpty { ProgressView() }

@@ -99,7 +99,8 @@ struct ExpenseReadService: Sendable {
                     displayName: user?.displayName ?? participant.guestName ?? "Guest",
                     kind: participant.$user.id == nil ? "guest" : "user",
                     position: $0.position,
-                    hasActed: $0.hasActed
+                    hasActed: $0.hasActed,
+                    rejectedAt: $0.rejectedAt
                 )
             },
             items: try items.map { item in

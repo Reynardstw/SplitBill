@@ -41,4 +41,19 @@ final class GroupsViewModel {
             return false
         }
     }
+
+    /// Swipe-to-delete di `GroupsScreen`. Kalau `group` dipunyai user ini
+    /// sebagai admin (creator), backend menghapus grup itu TOTAL (belum ada
+    /// transfer ownership) — makanya `GroupsScreen` menampilkan alert
+    /// konfirmasi ekstra khusus untuk kasus admin sebelum memanggil ini.
+    /// Kalau bukan admin, ini cuma leave (grup tetap ada untuk member lain).
+    func leave(_ group: GroupSummary) async {
+        errorMessage = nil
+        do {
+            try await client.leaveGroup(groupID: group.id)
+            groups.removeAll { $0.id == group.id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 }

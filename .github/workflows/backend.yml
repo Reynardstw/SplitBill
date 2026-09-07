@@ -10,13 +10,6 @@ on:
     paths:
       - "splitbill-backend/**"
       - ".github/workflows/backend.yml"
-  workflow_dispatch:
-    inputs:
-      deploy_production:
-        description: "Deploy the verified image to production"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -67,37 +60,21 @@ jobs:
       - name: Build with warnings as errors
         run: swift build
       - name: Unit and PostgreSQL integration tests
-        run: swift test --skip-build
+        run: swift test
 
-  docker:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build production image
-        uses: docker/build-push-action@v6
-        with:
-          context: splitbill-backend
-          push: false
-          tags: splitbill-backend:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  staging:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: docker
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - name: Staging deployment placeholder
-        run: echo "Configure the selected hosting provider and deploy image ${{ github.sha }} here."
-
-  production:
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
-    needs: docker
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Production deployment placeholder
-        run: echo "The production GitHub Environment must require manual reviewer approval."
+  # Deploy sekarang ditangani Railway langsung (bukan job GitHub Actions
+  # terpisah seperti Render sebelumnya) -- Railway auto-deploy dari koneksi
+  # GitHub-nya sendiri begitu ada commit baru masuk branch yang dipantau.
+  #
+  # Job "test" di atas tetap jadi gerbang wajibnya: aktifkan "Wait for CI"
+  # di Service Settings > Deploy Triggers pada dashboard Railway, arahkan
+  # ke check "test" workflow ini -- Railway baru mulai build/deploy SETELAH
+  # status check itu sukses, bukan langsung begitu ada push. Ini tetap
+  # mempertahankan jaminan "tidak ada kode gagal test yang ke-deploy" tanpa
+  # perlu job docker/staging/production manual seperti sebelumnya.
+  #
+  # Job docker/staging/production Render yang lama dihapus dari sini karena
+  # sekarang tidak dipakai -- image produksi dibangun oleh Railway sendiri
+  # langsung dari splitbill-backend/Dockerfile saat deploy (Root Directory
+  # di Railway diset ke "splitbill-backend"), bukan lagi dibangun terpisah
+  # di CI lalu di-push ke registry manapun.

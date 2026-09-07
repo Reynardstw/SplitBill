@@ -11,6 +11,7 @@ struct FriendshipController: RouteCollection, Sendable {
         friends.post(":friendshipID", "accept", use: accept)
         friends.post(":friendshipID", "reject", use: reject)
         friends.post(":friendshipID", "block", use: block)
+        friends.delete(":friendshipID", use: remove)
     }
 
     private func sendRequest(request: Request) async throws -> FriendshipResponse {
@@ -40,6 +41,15 @@ struct FriendshipController: RouteCollection, Sendable {
 
     private func block(request: Request) async throws -> FriendshipResponse {
         try await transition(request: request, to: .blocked)
+    }
+
+    /// Unfriend permanen — hapus row friendship-nya (bukan block). Beda dari
+    /// `block`: kedua pihak bisa saling kirim friend request lagi nanti.
+    private func remove(request: Request) async throws -> HTTPStatus {
+        let friendshipID = try request.parameters.require("friendshipID", as: UUID.self)
+        let userID = try request.auth.require(User.self).requireID()
+        try await service.remove(friendshipID: friendshipID, actorID: userID, on: request.db)
+        return .noContent
     }
 
     private func transition(request: Request, to status: FriendshipStatus) async throws -> FriendshipResponse {

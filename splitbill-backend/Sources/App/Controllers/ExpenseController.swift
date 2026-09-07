@@ -13,6 +13,7 @@ struct ExpenseController: RouteCollection, Sendable {
         routes.get("expenses", ":expenseID", use: detail)
         routes.post("expense-items", ":itemID", "claims", use: claim)
         routes.post("expenses", ":expenseID", "no-items", use: noItems)
+        routes.post("expenses", ":expenseID", "participants", ":participantID", "respond", use: respond)
         routes.put("expenses", ":expenseID", use: edit)
     }
 
@@ -58,6 +59,25 @@ struct ExpenseController: RouteCollection, Sendable {
         let expenseID = try request.parameters.require("expenseID", as: UUID.self)
         let actorID = try request.auth.require(User.self).requireID()
         let expense = try await claims.markNoItems(expenseID: expenseID, actorID: actorID, on: request.db)
+        return try .init(
+            expenseID: expense.requireID(),
+            status: ExpenseStatus(rawValue: expense.status) ?? .pendingClaims,
+            finalizedAt: expense.finalizedAt
+        )
+    }
+
+    private func respond(request: Request) async throws -> ExpenseMutationResponse {
+        let expenseID = try request.parameters.require("expenseID", as: UUID.self)
+        let participantID = try request.parameters.require("participantID", as: UUID.self)
+        let actorID = try request.auth.require(User.self).requireID()
+        let input = try request.content.decode(RespondToAssignmentRequest.self)
+        let expense = try await claims.respond(
+            expenseID: expenseID,
+            participantID: participantID,
+            decision: input.decision,
+            actorID: actorID,
+            on: request.db
+        )
         return try .init(
             expenseID: expense.requireID(),
             status: ExpenseStatus(rawValue: expense.status) ?? .pendingClaims,

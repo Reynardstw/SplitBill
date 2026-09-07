@@ -87,6 +87,34 @@ struct GroupService: Sendable {
         return (group, members)
     }
 
+    /// Keluar dari grup. Kalau `actorID` adalah creator grup, seluruh grup
+    /// (beserta semua `GroupMember`-nya) dihapus — belum ada fitur transfer
+    /// ownership, jadi creator tidak bisa "cuma leave" sementara member lain
+    /// tetap punya grup itu. Member biasa (bukan creator) yang leave hanya
+    /// menghapus `GroupMember` miliknya sendiri, grup tetap ada untuk yang lain.
+    func leave(groupID: UUID, actorID: UUID, on database: any Database) async throws {
+        guard let group = try await BillGroup.find(groupID, on: database) else {
+            throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
+        }
+        guard let participant = try await Participant.query(on: database).filter(\.$user.$id == actorID).first(),
+              let membership = try await GroupMember.query(on: database)
+                .filter(\.$group.$id == groupID)
+                .filter(\.$participant.$id == participant.requireID())
+                .first()
+        else {
+            throw APIError(status: .notFound, code: "group_member_not_found", message: "Kamu bukan anggota grup ini.")
+        }
+
+        if group.$creator.id == actorID {
+            try await database.transaction { transaction in
+                try await GroupMember.query(on: transaction).filter(\.$group.$id == groupID).delete()
+                try await group.delete(on: transaction)
+            }
+        } else {
+            try await membership.delete(on: database)
+        }
+    }
+
     private func requireAdmin(groupID: UUID, actorID: UUID, on database: any Database) async throws -> BillGroup {
         guard let group = try await BillGroup.find(groupID, on: database), group.$creator.id == actorID else {
             throw APIError(status: .forbidden, code: "group_admin_required", message: "Hanya creator grup yang dapat melakukan aksi ini.")

@@ -44,7 +44,7 @@ struct AuthController: RouteCollection, Sendable {
         let input = try request.content.decode(LogoutRequest.self)
         let userID = try request.auth.require(User.self).requireID()
         try await service.logout(input.refreshToken, userID: userID, on: request.db)
-        return .noContent
+        return .noContent   
     }
 
     private func logoutAll(request: Request) async throws -> HTTPStatus {

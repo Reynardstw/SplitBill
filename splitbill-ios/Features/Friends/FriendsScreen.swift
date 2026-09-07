@@ -17,12 +17,22 @@ struct FriendsScreen: View {
                 Section("Permintaan masuk") {
                     ForEach(model.incomingRequests) { friendship in
                         friendRow(friendship, incoming: true)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("Hapus", systemImage: "trash", role: .destructive) {
+                                    Task { await model.remove(friendship) }
+                                }
+                            }
                     }
                 }
             }
             Section("Friend") {
                 ForEach(model.otherFriendships) { friendship in
                     friendRow(friendship, incoming: false)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button("Hapus", systemImage: "trash", role: .destructive) {
+                                Task { await model.remove(friendship) }
+                            }
+                        }
                 }
             }
         }
@@ -53,16 +63,9 @@ struct FriendsScreen: View {
                         .buttonStyle(.bordered)
                 }
             } else {
-                HStack {
-                    Text(statusLabel(friendship))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if friendship.status == .accepted {
-                        Button("Block", role: .destructive) { Task { await model.block(friendship) } }
-                            .font(.caption)
-                    }
-                }
+                Text(statusLabel(friendship))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .disabled(model.isMutating)

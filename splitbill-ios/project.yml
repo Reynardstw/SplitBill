@@ -14,7 +14,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
-    SPLITBILL_API_BASE_URL: "http://127.0.0.1:8080/api/v1"
+    SPLITBILL_API_BASE_URL: "https://pink-jun-drawing-gmt.trycloudflare.com/api/v1"
 configs:
   Debug: debug
   Release: release

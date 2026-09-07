@@ -16,4 +16,5 @@ func routes(_ app: Application) throws {
     try protected.register(collection: ExpenseController())
     try protected.register(collection: SettlementController())
     try protected.register(collection: GuestReportController())
+    try protected.register(collection: MeController())
 }
