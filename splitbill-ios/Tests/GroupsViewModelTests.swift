@@ -35,4 +35,5 @@ private struct MockGroupClient: GroupClient {
     func group(id: UUID) async throws -> GroupDetail { throw APIError.invalidResponse }
     func addMember(groupID: UUID, email: String) async throws -> GroupParticipant { throw APIError.invalidResponse }
     func addGuest(groupID: UUID, name: String) async throws -> GroupParticipant { throw APIError.invalidResponse }
+    func leaveGroup(groupID: UUID) async throws { throw APIError.invalidResponse }
 }
