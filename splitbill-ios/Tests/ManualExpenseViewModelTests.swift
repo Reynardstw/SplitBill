@@ -30,7 +30,7 @@ struct ManualExpenseViewModelTests {
             receiptImporter: MockReceiptImporter()
         )
         model.title = "Dinner"
-        model.items = [.init(name: "Food", price: "20000")]
+        model.items = [.init(name: "Food", price: "20000", assignedParticipantIDs: [participantID])]
         model.discountMode = .manual
         model.discount = "1000"
         model.manualDiscountAmounts[participantID] = "1000"
@@ -64,7 +64,7 @@ struct ManualExpenseViewModelTests {
         )
         let model = ManualExpenseViewModel(group: group, client: MockExpenseClient(), receiptImporter: MockReceiptImporter())
         model.title = "Lunch"
-        model.items = [.init(name: "Food", price: "20000")]
+        model.items = [.init(name: "Food", price: "20000", assignedParticipantIDs: [participantID])]
         model.discountInputKind = .percentage
         model.discount = "10"
         model.taxInputKind = .percentage
