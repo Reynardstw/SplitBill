@@ -6,14 +6,10 @@ import Queues
 import QueuesRedisDriver
 import Vapor
 
-/// configures your application
 func configure(_ app: Application) async throws {
-    // uncomment to serve files from /Public folder
-    // app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
 
-    // Managed Postgres providers (e.g. Neon) issue a single connection URL rather than
-    // separate host/port/user/password fields. Prefer DATABASE_URL when it is set; fall back
-    // to the discrete fields for local docker-compose development.
+    app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory))
+
     if let databaseURL = Environment.get("DATABASE_URL") {
         app.databases.use(try DatabaseConfigurationFactory.postgres(url: databaseURL), as: .psql)
     } else {
@@ -60,7 +56,7 @@ func configure(_ app: Application) async throws {
     app.migrations.add(AddExpenseEditLogActorKind())
     app.migrations.add(CreateGuestReportTokens())
     app.migrations.add(AddExpenseParticipantRejection())
+    app.migrations.add(AddGroupMemberStatus())
 
-    // register routes
     try routes(app)
 }

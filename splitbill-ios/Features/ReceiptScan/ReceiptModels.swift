@@ -6,16 +6,7 @@ struct ReceiptTextLine: Identifiable, Equatable, Sendable {
     let text: String
     let confidence: Float
     let page: Int
-    /// Posisi baris ini di gambar, normalized 0-1, ORIGIN KIRI-BAWAH (sesuai
-    /// `BoundingBoxProviding.boundingBox` dari Vision framework). Dipakai
-    /// buat mengelompokkan potongan teks yang Vision baca sebagai observation
-    /// terpisah tapi sebenarnya satu baris visual yang sama (nama item di
-    /// kolom kiri, harga di kolom kanan, dst) — lihat `ReceiptParser`.
-    ///
-    /// Default `.zero` dipakai untuk baris yang dibuat manual (mis. di test,
-    /// atau baris hasil gabungan internal parser) yang gak punya posisi asli
-    /// dari Vision — baris begini gak akan dikelompokkan dengan baris lain
-    /// berbasis posisi, cuma diproses apa adanya.
+
     let boundingBox: CGRect
 
     init(id: UUID = UUID(), text: String, confidence: Float, page: Int = 0, boundingBox: CGRect = .zero) {

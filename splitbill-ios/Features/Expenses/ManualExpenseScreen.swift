@@ -10,18 +10,8 @@ struct ManualExpenseScreen: View {
     @Environment(\.dismiss) private var dismiss
     let onCreated: @MainActor (ExpenseDetail) -> Void
 
-    /// `nil` saat dibuka dari `GroupDetailScreen` (grup sudah pasti ada, tombol
-    /// "Add Participant" tidak relevan). Terisi saat dibuka dari `HomeScreen`
-    /// (alur tombol "+"), dipakai untuk membuka `AdHocParticipantPickerSheet`
-    /// sebagai sheet SUSULAN — muncul setelah user menekan tombol, bukan
-    /// bersamaan dengan sheet ini, jadi tidak melanggar batasan "single
-    /// sheet" SwiftUI. Sheet itu HANYA menghasilkan draft lokal
-    /// (`AdHocParticipantDraft`) — `model` (`ManualExpenseViewModel`) yang
-    /// nanti membuat grup beneran di server saat `create()` dipanggil.
     let adHocPicker: AdHocParticipantPickerViewModel?
 
-    /// Dipakai `GroupDetailScreen` — grup sudah pasti ada sejak layar dibuka.
-    /// Perilaku tidak berubah dari sebelumnya.
     init(
         group: GroupDetail,
         client: any ExpenseClient,
@@ -41,12 +31,6 @@ struct ManualExpenseScreen: View {
         self.onCreated = onCreated
     }
 
-    /// Dipakai `HomeScreen` (alur tombol "+") — form dibuka SEBELUM grup ada.
-    /// Section "Participant" menampilkan tombol "Add Participant" yang
-    /// membuka `AdHocParticipantPickerSheet` (pilih grup existing, friend,
-    /// dan/atau guest baru). `groupClient` diteruskan ke `ManualExpenseViewModel`
-    /// karena dia sendiri yang membuat grup ad-hoc saat submit — bukan sheet
-    /// ini — lihat `AdHocParticipantDraft`.
     init(
         client: any ExpenseClient,
         receiptImporter: any ReceiptImporter,
@@ -65,10 +49,7 @@ struct ManualExpenseScreen: View {
             Form {
                 Section("Expense") {
                     TextField("Judul", text: $model.title)
-                    // Payer ditentukan di sini, di awal -- ini keputusan
-                    // SEKALI per bill (siapa nalangin duluan), beda dari
-                    // assign per-item yang keputusannya diulang tiap item
-                    // (lihat section "Item" di bawah).
+
                     if let group = model.group {
                         Picker("Pembayar (siapa nalangin duluan)", selection: $model.payerID) {
                             Text("Pilih").tag(UUID?.none)
@@ -91,21 +72,22 @@ struct ManualExpenseScreen: View {
 
                 Section("Participant") {
                     if let group = model.group {
-                        ForEach(group.members) { participant in
-                            Toggle(
-                                participant.displayName,
-                                isOn: Binding(
-                                    get: { model.selectedParticipantIDs.contains(participant.participantID) },
-                                    set: { selected in
-                                        if selected {
-                                            model.selectedParticipantIDs.insert(participant.participantID)
-                                        } else {
-                                            model.selectedParticipantIDs.remove(participant.participantID)
-                                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
+                            ForEach(group.members) { participant in
+                                ParticipantAvatarButton(
+                                    name: participant.displayName,
+                                    isGuest: participant.kind == "guest",
+                                    isSelected: model.selectedParticipantIDs.contains(participant.participantID)
+                                ) {
+                                    if model.selectedParticipantIDs.contains(participant.participantID) {
+                                        model.selectedParticipantIDs.remove(participant.participantID)
+                                    } else {
+                                        model.selectedParticipantIDs.insert(participant.participantID)
                                     }
-                                )
-                            )
+                                }
+                            }
                         }
+                        .padding(.vertical, 4)
                     } else if adHocPicker != nil {
                         if model.adHocDraftPreviewNames.isEmpty {
                             Button {
@@ -132,19 +114,12 @@ struct ManualExpenseScreen: View {
                         VStack(alignment: .leading, spacing: 8) {
                             TextField("Nama item", text: $item.name)
                             HStack {
-                                Stepper("Qty \(item.quantity)", value: $item.quantity, in: 1...99)
+                                Stepper("x \(item.quantity)", value: $item.quantity, in: 1...99)
                                 TextField("Harga total", text: $item.price)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                             }
-                            // Assign "siapa nanggung item ini" LANGSUNG di
-                            // baris item yang sama -- selesai isi 1 item,
-                            // assignment-nya juga selesai di situ juga,
-                            // bukan diulang lagi di section terpisah setelah
-                            // semua item selesai diisi. Cuma tampil kalau
-                            // grup sudah pasti ada (participantID sudah
-                            // nyata); alur ad-hoc dari Home menentukan ini
-                            // nanti setelah grup benar-benar terbentuk.
+
                             if let group = model.group {
                                 Divider()
                                 assignmentRow(item: $item, members: group.members.filter { model.selectedParticipantIDs.contains($0.participantID) })
@@ -162,52 +137,10 @@ struct ManualExpenseScreen: View {
                 }
 
                 Section("Diskon dan biaya") {
-                    Picker("Mode diskon", selection: $model.discountMode) {
-                        ForEach(DiscountMode.allCases, id: \.self) { mode in
-                            Text(label(for: mode)).tag(mode)
-                        }
-                    }
-                    inputKindPicker("Input diskon", selection: $model.discountInputKind)
-                    TextField(model.discountInputKind == .nominal ? "Diskon nominal" : "Diskon (%)", text: $model.discount)
-                        .keyboardType(model.discountInputKind == .nominal ? .numberPad : .decimalPad)
-                    if model.discountMode == .itemSpecific {
-                        ForEach(model.items) { item in
-                            Toggle(
-                                item.name.isEmpty ? "Item belum dinamai" : item.name,
-                                isOn: Binding(
-                                    get: { model.selectedDiscountItemIDs.contains(item.id) },
-                                    set: { selected in
-                                        if selected {
-                                            model.selectedDiscountItemIDs.insert(item.id)
-                                        } else {
-                                            model.selectedDiscountItemIDs.remove(item.id)
-                                        }
-                                    }
-                                )
-                            )
-                        }
-                    }
-                    if model.discountMode == .manual {
-                        ForEach((model.group?.members ?? []).filter { model.selectedParticipantIDs.contains($0.participantID) }) { participant in
-                            TextField(
-                                "Diskon \(participant.displayName)",
-                                text: Binding(
-                                    get: { model.manualDiscountAmounts[participant.participantID] ?? "" },
-                                    set: { model.manualDiscountAmounts[participant.participantID] = $0 }
-                                )
-                            )
-                            .keyboardType(.numberPad)
-                        }
-                        LabeledContent("Total alokasi", value: IDRFormatter.string(from: model.manualDiscountTotal))
-                    }
-                    inputKindPicker("Input pajak", selection: $model.taxInputKind)
-                    TextField(model.taxInputKind == .nominal ? "Pajak nominal" : "Pajak (%)", text: $model.tax)
-                        .keyboardType(model.taxInputKind == .nominal ? .numberPad : .decimalPad)
-                    Toggle("Pajak sudah termasuk total item", isOn: $model.taxIncluded)
-                    inputKindPicker("Input service", selection: $model.serviceInputKind)
-                    TextField(model.serviceInputKind == .nominal ? "Service nominal" : "Service (%)", text: $model.service)
-                        .keyboardType(model.serviceInputKind == .nominal ? .numberPad : .decimalPad)
-                    Toggle("Service sudah termasuk total item", isOn: $model.serviceIncluded)
+
+                    chargeRow("Diskon", text: $model.discount)
+                    chargeRow("Pajak", text: $model.tax)
+                    chargeRow("Service", text: $model.service)
                 }
 
                 Section("Ringkasan") {
@@ -296,38 +229,6 @@ struct ManualExpenseScreen: View {
         }
     }
 
-    private func label(for mode: DiscountMode) -> String {
-        switch mode {
-        case .proportional: "Proporsional"
-        case .equal: "Rata"
-        case .itemSpecific: "Item tertentu"
-        case .manual: "Manual"
-        }
-    }
-
-    private func inputKindPicker(_ title: String, selection: Binding<FinancialInputKind>) -> some View {
-        Picker(title, selection: selection) {
-            Text("Nominal").tag(FinancialInputKind.nominal)
-            Text("Persentase").tag(FinancialInputKind.percentage)
-        }
-        .pickerStyle(.segmented)
-    }
-
-    /// Toggle "siapa makan item ini" per member grup. Member BERAKUN
-    /// (`kind != "guest"`) ditandai kecil karena assignment ke mereka baru
-    /// FINAL setelah mereka sendiri konfirmasi di layar detail expense --
-    /// backend sengaja tidak izinkan pembuat expense sepihak "menganggap
-    /// selesai" assignment orang lain yang punya akun. Member guest langsung
-    /// berlaku begitu dicentang di sini.
-    /// Satu baris per item di section "Pembayaran": nama+harga item sebagai
-    /// judul, lalu chip toggle SEMUA participant langsung kelihatan (bukan
-    /// disembunyikan di balik DisclosureGroup yang harus di-tap-buka
-    /// satu-satu) -- kasus paling umum ("semua orang makan item ini")
-    /// tinggal 1 tap tombol "Semua", bukan centang manual satu-satu.
-    /// Chip assign "siapa nanggung item ini" -- dipasang LANGSUNG di bawah
-    /// field nama/qty/harga item yang sama (lihat pemanggilnya di section
-    /// "Item"), bukan header nama item lagi di sini karena nama/harganya
-    /// sudah kelihatan persis di atasnya.
     private func assignmentRow(item: Binding<ManualExpenseViewModel.ItemDraft>, members: [GroupParticipant]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Ditanggung:")
@@ -370,5 +271,28 @@ struct ManualExpenseScreen: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func chargeRow(_ title: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            TextField("Rp0", text: currencyBinding(text))
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func currencyBinding(_ text: Binding<String>) -> Binding<String> {
+        Binding(
+            get: {
+                guard let amount = IDRFormatter.amount(from: text.wrappedValue) else { return "" }
+                return IDRFormatter.string(from: amount)
+            },
+            set: { newValue in
+                text.wrappedValue = newValue.filter(\.isNumber)
+            }
+        )
     }
 }

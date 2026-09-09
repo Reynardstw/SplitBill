@@ -246,15 +246,6 @@ struct ExpenseFlowIntegrationTests {
         }
     }
 
-    /// Pembuat expense (Alice) boleh assign item ke participant LAIN yang
-    /// berakun (Bob) langsung -- tidak lagi forbidden seperti perilaku
-    /// lama yang mewajibkan self-claim. TAPI assignment itu tidak otomatis
-    /// dianggap "acc" oleh Bob: `hasActed` yang ke-update cuma milik Alice
-    /// (actor), bukan Bob (target) -- jadi expense TETAP pendingClaims
-    /// walau item-nya sudah claimed semua, sampai Bob sendiri yang
-    /// mengonfirmasi (klik ulang claim yang sama). Assignment ke GUEST oleh
-    /// orang lain langsung cukup karena guest tidak punya akun untuk
-    /// mengonfirmasi sendiri.
     @Test("Creator can assign items to others; account holders must self-confirm before finalization")
     func creatorCanAssignItemsButAccountHoldersMustConfirm() async throws {
         let app = try await Application.make(.testing)
@@ -317,15 +308,13 @@ struct ExpenseFlowIntegrationTests {
 
         let claimService = ItemClaimService()
 
-        // Alice (actor) assigns Bob's item to Bob -- this used to throw
-        // `cannot_assign_account`. It must now succeed.
         _ = try await claimService.claim(
             itemID: bobItemID,
             participantID: bobParticipantID,
             actorID: aliceID,
             on: app.db
         )
-        // Alice assigns the guest's item to the guest -- always allowed.
+
         _ = try await claimService.claim(
             itemID: guestItemID,
             participantID: guestID,
@@ -345,8 +334,6 @@ struct ExpenseFlowIntegrationTests {
             .first())
         #expect(bobExpenseParticipant.hasActed == false, "Bob has not acted himself yet -- being assigned by Alice must not count as his own confirmation")
 
-        // All items are claimed, but Bob (an account holder) hasn't acted --
-        // finalization must NOT happen yet.
         let afterAssignment = try await ExpenseFinalizationService().attempt(
             expenseID: expenseID,
             actorID: aliceID,
@@ -354,10 +341,6 @@ struct ExpenseFlowIntegrationTests {
         )
         #expect(afterAssignment.status == ExpenseStatus.pendingClaims.rawValue, "expense must stay pendingClaims until Bob confirms his own assignment")
 
-        // Bob confirms his own assignment (re-submits the same claim as
-        // himself). This must not attempt to insert a duplicate ItemClaim
-        // row (unique constraint on item_id+participant_id) and must set
-        // his own hasActed.
         _ = try await claimService.claim(
             itemID: bobItemID,
             participantID: bobParticipantID,
@@ -448,13 +431,10 @@ struct ExpenseFlowIntegrationTests {
         let carolItemID = try items[1].requireID()
 
         let claimService = ItemClaimService()
-        // Alice assigns everything up front, per the "creator decides
-        // everything before the bill is created" flow.
+
         _ = try await claimService.claim(itemID: bobItemID, participantID: bobParticipantID, actorID: aliceID, on: app.db)
         _ = try await claimService.claim(itemID: carolItemID, participantID: carolParticipantID, actorID: aliceID, on: app.db)
 
-        // Bob accepts his whole assignment with one call -- no per-item
-        // interaction needed.
         _ = try await claimService.respond(expenseID: expenseID, participantID: bobParticipantID, decision: .accept, actorID: bobID, on: app.db)
         let bobRow = try #require(try await ExpenseParticipant.query(on: app.db)
             .filter(\.$expense.$id == expenseID)
@@ -463,9 +443,6 @@ struct ExpenseFlowIntegrationTests {
         #expect(bobRow.hasActed == true, "accept must set hasActed")
         #expect(bobRow.rejectedAt == nil, "accept must not leave a rejection mark")
 
-        // Carol rejects hers -- her ItemClaim must NOT be deleted, only
-        // marked, and hasActed must stay false so finalization stays
-        // blocked until the creator re-assigns.
         _ = try await claimService.respond(expenseID: expenseID, participantID: carolParticipantID, decision: .reject, actorID: carolID, on: app.db)
         let carolRow = try #require(try await ExpenseParticipant.query(on: app.db)
             .filter(\.$expense.$id == expenseID)
@@ -480,12 +457,9 @@ struct ExpenseFlowIntegrationTests {
             .first()
         #expect(carolClaimStillExists != nil, "rejecting must not delete the assignment -- the creator re-assigns manually")
 
-        // Finalization must stay blocked: Carol rejected (hasActed still
-        // false), even though every item technically has a claimant.
         let attempt = try await ExpenseFinalizationService().attempt(expenseID: expenseID, actorID: aliceID, on: app.db)
         #expect(attempt.status == ExpenseStatus.pendingClaims.rawValue, "a rejection must keep the expense from finalizing until the creator resolves it")
 
-        // Only the participant themselves may respond on their own behalf.
         await #expect(throws: (any Error).self) {
             _ = try await claimService.respond(expenseID: expenseID, participantID: bobParticipantID, decision: .accept, actorID: carolID, on: app.db)
         }

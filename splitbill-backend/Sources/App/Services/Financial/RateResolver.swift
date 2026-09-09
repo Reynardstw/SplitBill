@@ -45,4 +45,3 @@ enum RateResolver {
         return allocation
     }
 }
-

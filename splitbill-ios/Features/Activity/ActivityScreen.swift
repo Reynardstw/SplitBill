@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// Tab Activity — isinya sama persis dengan "Recent Bills" di Home (data
-/// dari `RecentBillsViewModel`/`GET /me/recent-bills`), cuma ditampilkan
-/// full-screen tanpa summary card & sudah include filter segmentnya.
-/// Sengaja instance `RecentBillsViewModel` terpisah dari yang dipakai Home
-/// (bukan di-share satu instance) supaya masing2 tab independen soal kapan
-/// nge-load/refresh.
-///
-/// Sengaja TIDAK dibungkus `NavigationStack` sendiri — sama seperti Home &
-/// Groups (lihat catatan di `RootView.MainTabView`), supaya `router.navigate`
-/// ke `.expense(...)` tetap lewat satu NavigationStack yang sama di RootView.
 struct ActivityScreen: View {
     @State private var model: RecentBillsViewModel
     @Environment(AppRouter.self) private var router
@@ -19,17 +9,11 @@ struct ActivityScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            filterSegments
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-            list
-        }
-        .background(Color.homeBackground)
-        .navigationTitle("Activity")
-        .task {
-            if model.recentBills.isEmpty { await model.load() }
-        }
+        list
+            .navigationTitle("Activity")
+            .task {
+                if model.recentBills.isEmpty { await model.load() }
+            }
     }
 
     private var filterSegments: some View {
@@ -59,32 +43,43 @@ struct ActivityScreen: View {
 
     private var list: some View {
         List {
-            if model.filteredBills.isEmpty {
-                ContentUnavailableView(
-                    "Belum ada bill",
-                    systemImage: "receipt",
-                    description: Text("Bill yang kamu ikuti bakal muncul di sini.")
-                )
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 24, leading: 0, bottom: 0, trailing: 0))
-            } else {
-                ForEach(model.filteredBills) { bill in
-                    Button {
-                        router.navigate(to: .expense(bill.id))
-                    } label: {
-                        RecentBillRow(bill: bill)
-                    }
-                    .buttonStyle(.plain)
+            Section {
+                filterSegments
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            }
+            Section {
+                if model.filteredBills.isEmpty {
+                    ContentUnavailableView(
+                        "Belum ada bill",
+                        systemImage: "receipt",
+                        description: Text("Bill yang kamu ikuti bakal muncul di sini.")
+                    )
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 24, leading: 0, bottom: 0, trailing: 0))
+                } else {
+                    ForEach(model.filteredBills) { bill in
+                        Button {
+                            router.navigate(to: .expense(bill.id))
+                        } label: {
+                            RecentBillRow(bill: bill)
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    }
                 }
             }
         }
         .listStyle(.plain)
-        .contentMargins(.top, 8, for: .scrollContent)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(Color.homeBackground)
         .refreshable {

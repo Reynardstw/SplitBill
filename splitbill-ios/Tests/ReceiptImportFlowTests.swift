@@ -53,9 +53,6 @@ struct ReceiptImportFlowTests {
         #expect(await model.create() == nil)
         #expect(await client.numberOfCreates() == 0)
 
-        // Item hasil OCR belum punya assignment -- fitur "siapa makan apa"
-        // butuh ini diisi manual (sama seperti pembuat bill isi di UI)
-        // sebelum canSubmit true, terpisah dari gate konfirmasi review OCR.
         for index in model.items.indices {
             model.items[index].assignedParticipantIDs = [participantID]
         }

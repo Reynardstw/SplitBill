@@ -13,10 +13,12 @@ protocol GroupClient: Sendable {
     func group(id: UUID) async throws -> GroupDetail
     func addMember(groupID: UUID, email: String) async throws -> GroupParticipant
     func addGuest(groupID: UUID, name: String) async throws -> GroupParticipant
-    /// Keluar dari grup. Kalau pemanggil adalah creator grup, seluruh grup
-    /// ikut terhapus (belum ada transfer ownership) — lihat dokumentasi
-    /// `GroupService.leave` di backend.
+
     func leaveGroup(groupID: UUID) async throws
+
+    func pendingGroupInvitations() async throws -> [GroupInvitation]
+    func acceptGroupInvitation(membershipID: UUID) async throws -> GroupDetail
+    func rejectGroupInvitation(membershipID: UUID) async throws
 }
 
 protocol FriendshipClient: Sendable {
@@ -25,14 +27,10 @@ protocol FriendshipClient: Sendable {
     func accept(id: UUID) async throws -> Friendship
     func reject(id: UUID) async throws -> Friendship
     func block(id: UUID) async throws -> Friendship
-    /// Unfriend permanen (hapus row friendship-nya) — beda dari `block`,
-    /// kedua pihak bisa saling kirim friend request lagi nanti.
+
     func remove(id: UUID) async throws
 }
 
-/// Endpoint agregat lintas grup (dipakai Home & Activity) — lihat
-/// `MeService.recentBills` di backend untuk kenapa ini satu request, bukan
-/// dihitung manual dari `GroupClient`+`ExpenseClient` per grup di iOS.
 protocol MeClient: Sendable {
     func recentBills() async throws -> RecentBillsSummary
 }
@@ -43,9 +41,7 @@ protocol ExpenseClient: Sendable {
     func expense(id: UUID) async throws -> ExpenseDetail
     func claim(itemID: UUID, participantID: UUID) async throws -> ExpenseMutationResponse
     func markNoItems(expenseID: UUID) async throws -> ExpenseMutationResponse
-    /// Satu keputusan Accept/Reject untuk SELURUH item yang sudah
-    /// di-assign ke `participantID`, dipanggil dari banner ringkasan di
-    /// `ExpenseDetailScreen` -- bukan per item.
+
     func respond(expenseID: UUID, participantID: UUID, decision: AssignmentDecision) async throws -> ExpenseMutationResponse
     func markTransferred(settlementID: UUID, adjustment: Bool) async throws -> SettlementActionResponse
     func confirmReceived(settlementID: UUID, adjustment: Bool) async throws -> SettlementActionResponse
@@ -132,6 +128,19 @@ struct LiveGroupClient: GroupClient {
 
     func leaveGroup(groupID: UUID) async throws {
         try await api.sendNoContent("DELETE", path: "groups/\(groupID.uuidString)/members/me", authorized: true)
+    }
+
+    func pendingGroupInvitations() async throws -> [GroupInvitation] {
+        let page: Page<GroupInvitation> = try await api.send("GET", path: "groups/invitations?page=1&per=100", authorized: true)
+        return page.items
+    }
+
+    func acceptGroupInvitation(membershipID: UUID) async throws -> GroupDetail {
+        try await api.send("POST", path: "groups/invitations/\(membershipID.uuidString)/accept", authorized: true)
+    }
+
+    func rejectGroupInvitation(membershipID: UUID) async throws {
+        try await api.sendNoContent("POST", path: "groups/invitations/\(membershipID.uuidString)/reject", authorized: true)
     }
 }
 

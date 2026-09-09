@@ -8,17 +8,27 @@ final class GroupDetailViewModel {
     private(set) var expenses: [ExpenseSummary] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
+    private(set) var friendships: [Friendship] = []
+    private(set) var isLoadingFriends = false
     var friendEmail = ""
     var guestName = ""
+    var isAddingFriend = false
 
     let groupID: UUID
     private let client: any GroupClient
     private let expenseClient: any ExpenseClient
+    private let friendshipClient: any FriendshipClient
 
-    init(groupID: UUID, client: any GroupClient, expenseClient: any ExpenseClient) {
+    init(
+        groupID: UUID,
+        client: any GroupClient,
+        expenseClient: any ExpenseClient,
+        friendshipClient: any FriendshipClient
+    ) {
         self.groupID = groupID
         self.client = client
         self.expenseClient = expenseClient
+        self.friendshipClient = friendshipClient
     }
 
     func load() async {
@@ -35,17 +45,55 @@ final class GroupDetailViewModel {
         }
     }
 
-    func addFriend() async -> Bool {
-        guard friendEmail.contains("@") else { return false }
+    func loadFriendshipsIfNeeded() async {
+        guard friendships.isEmpty else { return }
+        await loadFriendships()
+    }
+
+    private func loadFriendships() async {
+        isLoadingFriends = true
+        defer { isLoadingFriends = false }
         do {
-            _ = try await client.addMember(groupID: groupID, email: friendEmail)
-            friendEmail = ""
+            friendships = try await friendshipClient.friendships()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private var existingMemberEmails: Set<String> {
+        Set((group?.members ?? []).compactMap { $0.user?.email.lowercased() })
+    }
+
+    var friendSections: [(letter: String, friendships: [Friendship])] {
+        let eligible = friendships.filter {
+            $0.status == .accepted && !existingMemberEmails.contains($0.user.email.lowercased())
+        }
+        let grouped = Dictionary(grouping: eligible) { friendship -> String in
+            String(friendship.user.displayName.prefix(1)).uppercased()
+        }
+        return grouped.keys.sorted().map { letter in
+            (letter, grouped[letter]!.sorted { $0.user.displayName < $1.user.displayName })
+        }
+    }
+
+    func addFriend(email: String) async -> Bool {
+        isAddingFriend = true
+        defer { isAddingFriend = false }
+        do {
+            _ = try await client.addMember(groupID: groupID, email: email)
             group = try await client.group(id: groupID)
             return true
         } catch {
             errorMessage = error.localizedDescription
             return false
         }
+    }
+
+    func addFriend() async -> Bool {
+        guard friendEmail.contains("@") else { return false }
+        let success = await addFriend(email: friendEmail)
+        if success { friendEmail = "" }
+        return success
     }
 
     func addGuest() async -> Bool {

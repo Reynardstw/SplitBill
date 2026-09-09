@@ -12,6 +12,11 @@ enum GroupMemberRole: String, Codable, Sendable {
     case member
 }
 
+enum GroupMemberStatus: String, Codable, Sendable {
+    case pending
+    case accepted
+}
+
 enum ExpenseStatus: String, Codable, Sendable {
     case pendingClaims = "pending_claims"
     case final

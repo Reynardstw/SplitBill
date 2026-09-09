@@ -1,19 +1,5 @@
 import SwiftUI
 
-/// Sheet "Add Participant" untuk alur bill non-grup dari Home. Tiga sumber
-/// participant di satu layar: centang grup existing (semua membernya ikut),
-/// centang friend yang sudah ada, dan/atau ketik nama guest baru berkali-kali
-/// — bisa dikombinasikan. Tiap section juga punya shortcut buat menambah
-/// sumbernya sendiri (kirim friend request baru, buat grup baru) supaya
-/// user tidak perlu keluar dari sheet ini.
-///
-/// Tekan "Selesai" HANYA merangkum pilihan jadi `AdHocParticipantDraft`
-/// lewat `model.buildDraft()` — TIDAK ada request pembuatan grup bill di
-/// sini. Grup ad-hoc bill baru benar-benar dibuat di server saat expense-nya
-/// sendiri disubmit (lihat `ManualExpenseViewModel.create()`), supaya bill
-/// yang dibatalkan tidak meninggalkan grup sampah. Grup existing yang
-/// dicentang juga TIDAK berubah sama sekali; cuma dipakai buat narik daftar
-/// membernya nanti.
 struct AdHocParticipantPickerSheet: View {
     let model: AdHocParticipantPickerViewModel
     let onDone: @MainActor (AdHocParticipantDraft, [String]) -> Void
@@ -41,22 +27,18 @@ struct AdHocParticipantPickerSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(model.groupsForPicker) { group in
-                            Button {
-                                model.toggleGroup(group)
-                            } label: {
-                                HStack {
-                                    Text(group.name)
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    if model.selectedGroupIDs.contains(group.id) {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(.tint)
-                                    }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
+                            ForEach(model.groupsForPicker) { group in
+                                ParticipantAvatarButton(
+                                    name: group.name,
+                                    isGuest: false,
+                                    isSelected: model.selectedGroupIDs.contains(group.id)
+                                ) {
+                                    model.toggleGroup(group)
                                 }
                             }
-                            .accessibilityAddTraits(model.selectedGroupIDs.contains(group.id) ? [.isSelected] : [])
                         }
+                        .padding(.vertical, 4)
                     }
                     Button {
                         showsAddGroup = true
@@ -73,22 +55,18 @@ struct AdHocParticipantPickerSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(model.acceptedFriendships) { friendship in
-                            Button {
-                                model.toggleFriend(friendship)
-                            } label: {
-                                HStack {
-                                    Text(friendship.user.displayName)
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    if model.selectedFriendshipIDs.contains(friendship.id) {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(.tint)
-                                    }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
+                            ForEach(model.acceptedFriendships) { friendship in
+                                ParticipantAvatarButton(
+                                    name: friendship.user.displayName,
+                                    isGuest: false,
+                                    isSelected: model.selectedFriendshipIDs.contains(friendship.id)
+                                ) {
+                                    model.toggleFriend(friendship)
                                 }
                             }
-                            .accessibilityAddTraits(model.selectedFriendshipIDs.contains(friendship.id) ? [.isSelected] : [])
                         }
+                        .padding(.vertical, 4)
                     }
                     Button {
                         showsAddFriend = true
@@ -131,8 +109,7 @@ struct AdHocParticipantPickerSheet: View {
             .sheet(isPresented: $showsAddFriend) { addFriendSheet }
             .sheet(isPresented: $showsAddGroup) { addGroupSheet }
         }
-        // Sengaja tidak diberi `.presentationDetents` — full-height, konsisten
-        // dengan `GroupPickerSheet` (pola "tambah alarm" Clock).
+
     }
 
     private var addFriendSheet: some View {

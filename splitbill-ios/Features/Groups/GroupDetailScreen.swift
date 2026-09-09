@@ -18,9 +18,15 @@ struct GroupDetailScreen: View {
         groupID: UUID,
         groupClient: any GroupClient,
         expenseClient: any ExpenseClient,
+        friendshipClient: any FriendshipClient,
         receiptImporter: any ReceiptImporter
     ) {
-        _model = State(initialValue: .init(groupID: groupID, client: groupClient, expenseClient: expenseClient))
+        _model = State(initialValue: .init(
+            groupID: groupID,
+            client: groupClient,
+            expenseClient: expenseClient,
+            friendshipClient: friendshipClient
+        ))
         self.expenseClient = expenseClient
         self.receiptImporter = receiptImporter
     }
@@ -67,7 +73,10 @@ struct GroupDetailScreen: View {
                     }
                 }
                 Section {
-                    Button("Tambah friend", systemImage: "person.badge.plus") { memberSheet = .friend }
+                    Button("Tambah friend", systemImage: "person.badge.plus") {
+                        memberSheet = .friend
+                        Task { await model.loadFriendshipsIfNeeded() }
+                    }
                     Button("Tambah guest", systemImage: "person.crop.circle.badge.plus") { memberSheet = .guest }
                 }
             }
@@ -93,21 +102,80 @@ struct GroupDetailScreen: View {
         }
     }
 
+    @ViewBuilder
     private func memberForm(_ sheet: MemberSheet) -> some View {
+        switch sheet {
+        case .friend:
+            addFriendContactList
+        case .guest:
+            addGuestForm
+        }
+    }
+
+    private var addFriendContactList: some View {
+        @Bindable var model = model
+        return NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        TextField("Email friend baru", text: $model.friendEmail)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                        Button("Tambah") {
+                            Task {
+                                if await model.addFriend() { memberSheet = nil }
+                            }
+                        }
+                        .disabled(!model.friendEmail.contains("@") || model.isAddingFriend)
+                    }
+                }
+                if let error = model.errorMessage {
+                    Text(error).foregroundStyle(.red)
+                }
+                if model.isLoadingFriends && model.friendships.isEmpty {
+                    ProgressView()
+                } else {
+                    ForEach(model.friendSections, id: \.letter) { section in
+                        Section(section.letter) {
+                            ForEach(section.friendships) { friendship in
+                                Button {
+                                    Task {
+                                        if await model.addFriend(email: friendship.user.email) {
+                                            memberSheet = nil
+                                        }
+                                    }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "person.crop.circle")
+                                        Text(friendship.user.displayName)
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(model.isAddingFriend)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Tambah Friend")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Batal") { memberSheet = nil }
+                }
+            }
+        }
+    }
+
+    private var addGuestForm: some View {
         @Bindable var model = model
         return NavigationStack {
             Form {
-                switch sheet {
-                case .friend:
-                    TextField("Email friend", text: $model.friendEmail)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                case .guest:
-                    TextField("Nama guest", text: $model.guestName)
-                }
+                TextField("Nama guest", text: $model.guestName)
                 if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle(sheet == .friend ? "Tambah Friend" : "Tambah Guest")
+            .navigationTitle("Tambah Guest")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Batal") { memberSheet = nil }
@@ -115,11 +183,7 @@ struct GroupDetailScreen: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Tambah") {
                         Task {
-                            let success = switch sheet {
-                            case .friend: await model.addFriend()
-                            case .guest: await model.addGuest()
-                            }
-                            if success { memberSheet = nil }
+                            if await model.addGuest() { memberSheet = nil }
                         }
                     }
                 }

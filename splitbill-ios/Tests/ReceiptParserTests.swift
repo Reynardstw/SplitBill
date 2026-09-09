@@ -57,16 +57,6 @@ struct ReceiptParserTests {
         #expect(draft.subtotal == 18_000)
     }
 
-    // MARK: - Positional (boundingBox) grouping regression tests
-    //
-    // Fixture di bawah pakai koordinat boundingBox ASLI hasil OCR
-    // (Vision `RecognizedTextObservation`, origin kiri-bawah, normalized
-    // 0-1) dari struk fisik yang dipakai debugging sesi ini -- bukan data
-    // karangan -- supaya kalau `groupIntoVisualRows`/`pairColumnsByPosition`
-    // diubah lagi nanti, regresi ke kasus-kasus yang sudah pernah rusak ini
-    // langsung ketahuan dari CI, bukan nunggu user nemu lagi lewat scan
-    // manual.
-
     @Test("Pawoon-style receipt: qty 'x2' trailing the name (not leading) is parsed and stripped from the item name")
     func trailingQuantityColumnLayout() throws {
         let lines = [
@@ -108,12 +98,7 @@ struct ReceiptParserTests {
 
     @Test("Column-split receipt with an ambiguous header word ('TABLE: TR6') and footer noise below TOTAL")
     func headerZoneAndFooterExclusion() {
-        // Struk ini pernah gagal total: kata "table" generik dulu ada di
-        // transactionStartMarkers dan kebetulan match "TABLE: TR6" di baris
-        // index 0, bikin transactionStartIndex = 0 (header zone kosong) --
-        // efeknya SEMUA baris (termasuk field administratif dan footer
-        // pembayaran "BNI VISA") ikut kecampur ke body parsing dan
-        // menggeser semua pasangan nama/harga item.
+
         let lines = [
             ReceiptTextLine(text: "TABLE: TR6", confidence: 1.0, boundingBox: .init(x: 0.3306, y: 0.6169, width: 0.3389, height: 0.0306)),
             ReceiptTextLine(text: "DP: Sat1", confidence: 1.0, boundingBox: .init(x: 0.3646, y: 0.5993, width: 0.1381, height: 0.0217)),
@@ -140,21 +125,7 @@ struct ReceiptParserTests {
         let bebekManis = draft.items.first { $0.name == "Bebek Manis" }
         #expect(bebekManis?.totalPrice == 159_000, "header-zone bug must not shift item/price pairing")
         #expect(draft.subtotal == 614_000)
-        // NOTE: di fixture minimal ini "TOTAL" berdiri sendiri tanpa angka
-        // nempel -- baris "742,940" ke-gabung dulu dengan "BNI VISA" di
-        // tahap Y-overlap merge (union bounding box keduanya cukup dekat
-        // pada subset baris ini) SEBELUM footer-cutoff sempat memisahkan
-        // keduanya, jadi angka itu ikut terbuang bareng footer, bukan
-        // ke-assign ke TOTAL. `draft.total` karena itu jatuh ke fallback
-        // (`totalBasis`, dari `subtotal`), BUKAN 742_940 -- ini bukan bug
-        // baru, ini keterbatasan fixture minimal (di struk TR6 ASLI yang
-        // dites manual, ada beberapa baris lain di antara TOTAL dan BNI
-        // VISA yang menjaga jarak Y keduanya cukup jauh untuk tidak
-        // ke-merge, dan footer exclusion bekerja tanpa mengorbankan angka
-        // TOTAL). Assertion di bawah menegaskan PERILAKU NYATA sekarang,
-        // bukan hasil ideal -- kalau fixture ini diperkaya lagi dengan
-        // baris-baris penyekat itu, assertion ini harus diperbarui ke
-        // 742_940 sesuai perilaku barunya.
+
         #expect(draft.total == 614_000)
     }
 }

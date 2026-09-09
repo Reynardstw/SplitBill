@@ -1,5 +1,8 @@
-import Foundation
-import Observation
+import SwiftUI
+
+enum AppTab: Hashable {
+    case home, groups, friends, activity, profile
+}
 
 enum AppRoute: Hashable {
     case friends
@@ -10,13 +13,22 @@ enum AppRoute: Hashable {
 @MainActor
 @Observable
 final class AppRouter {
-    var path: [AppRoute] = []
+    var selectedTab: AppTab = .home
+    private var paths: [AppTab: [AppRoute]] = [:]
 
     func navigate(to route: AppRoute) {
-        path.append(route)
+        paths[selectedTab, default: []].append(route)
+    }
+
+    func path(for tab: AppTab) -> Binding<[AppRoute]> {
+        Binding(
+            get: { self.paths[tab, default: []] },
+            set: { self.paths[tab] = $0 }
+        )
     }
 
     func reset() {
-        path.removeAll()
+        paths.removeAll()
+        selectedTab = .home
     }
 }

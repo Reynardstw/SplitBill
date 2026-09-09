@@ -2,8 +2,6 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Satu bill di daftar "Recent Bills"/"Activity" — dipakai lintas Home dan
-/// Activity tab supaya keduanya selalu nampilin data yang sama persis.
 struct RecentBillItem: Identifiable, Hashable, Sendable {
     enum PaymentBadge: Hashable, Sendable {
         case paid
@@ -14,14 +12,12 @@ struct RecentBillItem: Identifiable, Hashable, Sendable {
     let groupID: UUID
     let title: String
     let occurredAt: Date
-    /// Positif = kamu dapat uang (owed to you), negatif = kamu yang berutang.
+
     let netAmount: Int64
     let badge: PaymentBadge
     let avatarInitials: String
     let avatarColorHex: String
-    /// `true` kalau bill ini masih menunggu KITA Accept/Reject assignment
-    /// yang dibuat pembuat bill -- dipakai segment "Incoming" + badge
-    /// kuning di Home. Lihat `MeService.recentBills` di backend.
+
     let needsAction: Bool
 }
 
@@ -39,11 +35,6 @@ enum HomeFilter: CaseIterable {
     }
 }
 
-/// View model bersama buat Home (ringkasan + list) dan Activity (list saja).
-/// Datanya narik dari satu endpoint agregat backend (`GET /me/recent-bills`,
-/// lihat `MeClient`) — bukan loop per-grup/per-expense dari iOS seperti versi
-/// sebelumnya, supaya jumlah request tetap konstan berapa pun banyaknya
-/// grup/bill milik user.
 @MainActor
 @Observable
 final class RecentBillsViewModel {
@@ -64,10 +55,6 @@ final class RecentBillsViewModel {
         }
     }
 
-    /// Bill yang pembuatnya sudah assign ke kita tapi belum kita
-    /// Accept/Reject -- dipakai section "Incoming Bills" terpisah di Home
-    /// (BUKAN bagian dari `filteredBills`/segmented control All/Owe you/You
-    /// owe, section ini section sendiri dengan judul sendiri).
     var incomingBills: [RecentBillItem] {
         recentBills.filter { $0.needsAction }
     }
@@ -109,16 +96,12 @@ final class RecentBillsViewModel {
         return letters.isEmpty ? "?" : letters.joined()
     }
 
-    /// Warna avatar deterministik dari group id, biar tiap grup konsisten
-    /// warnanya tiap kali di-render tanpa perlu nyimpen state tambahan.
     private func avatarColorHex(for groupID: UUID) -> String {
         let palette = ["#006FFF", "#D800F9", "#FFDD00", "#0FC63D", "#FF6B00"]
         let index = abs(groupID.uuidString.hashValue) % palette.count
         return palette[index]
     }
 }
-
-// MARK: - Recent bill row (dipakai Home & Activity)
 
 struct RecentBillRow: View {
     let bill: RecentBillItem
@@ -148,11 +131,7 @@ struct RecentBillRow: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Color(hex: "#1C1C1E"))
                     Spacer()
-                    // Bill yang masih menunggu Accept/Reject kita belum
-                    // punya settlement yang relevan sama sekali -- badge
-                    // Paid/Unpaid biasa jadi kurang pas (dan menyesatkan,
-                    // "Unpaid" kesannya cuma soal transfer duit, padahal ini
-                    // bahkan belum kita ACC). Ganti sama badge khusus.
+
                     if bill.needsAction {
                         NeedsActionBadgeView()
                     } else {
@@ -170,7 +149,7 @@ struct RecentBillRow: View {
 
 struct NeedsActionBadgeView: View {
     var body: some View {
-        Text("Perlu di-accept")
+        Text("waiting")
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(Color(hex: "#B25900"))
             .padding(.horizontal, 6)
@@ -205,8 +184,6 @@ struct BadgeView: View {
             )
     }
 }
-
-// MARK: - Helpers
 
 extension Color {
     static let homeBackground = Color(hex: "#F5F5F4")

@@ -47,10 +47,6 @@ enum AssignmentDecision: String, Content, Sendable {
     case reject
 }
 
-/// Body buat `POST expenses/:expenseID/participants/:participantID/respond`
-/// -- satu keputusan untuk SELURUH item yang sudah di-assign ke participant
-/// itu sekaligus (bukan per-item), sesuai flow "pembuat bill assign semua di
-/// awal, participant lain tinggal Accept/Reject satu kali".
 struct RespondToAssignmentRequest: Content, Sendable {
     let decision: AssignmentDecision
 }
@@ -116,10 +112,7 @@ struct ExpenseParticipantResponse: Content {
     let kind: String
     let position: Int
     let hasActed: Bool
-    /// Non-nil kalau participant ini menekan "Reject" pada ringkasan
-    /// assignment miliknya. Assignment (ItemClaim) TIDAK dihapus -- dipakai
-    /// klien buat nampilkan badge merah di layar pembuat bill supaya dia
-    /// tahu perlu re-assign manual orang ini.
+
     let rejectedAt: Date?
 }
 

@@ -17,4 +17,3 @@ enum FinancialError: Error, Equatable, Sendable {
     case declaredTotalMismatch(expected: Int64, actual: Int64)
     case unbalancedBalances(total: Int64)
 }
-

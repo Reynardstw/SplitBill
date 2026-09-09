@@ -5,7 +5,9 @@ import Observation
 @Observable
 final class GroupsViewModel {
     private(set) var groups: [GroupSummary] = []
+    private(set) var invitations: [GroupInvitation] = []
     private(set) var isLoading = false
+    private(set) var isRespondingToInvitation = false
     private(set) var errorMessage: String?
     var newGroupName = ""
 
@@ -20,7 +22,33 @@ final class GroupsViewModel {
         errorMessage = nil
         defer { isLoading = false }
         do {
+            async let groupsRequest = client.groups()
+            async let invitationsRequest = client.pendingGroupInvitations()
+            groups = try await groupsRequest
+            invitations = try await invitationsRequest
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func acceptInvitation(_ invitation: GroupInvitation) async {
+        isRespondingToInvitation = true
+        defer { isRespondingToInvitation = false }
+        do {
+            _ = try await client.acceptGroupInvitation(membershipID: invitation.membershipID)
+            invitations.removeAll { $0.id == invitation.id }
             groups = try await client.groups()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func rejectInvitation(_ invitation: GroupInvitation) async {
+        isRespondingToInvitation = true
+        defer { isRespondingToInvitation = false }
+        do {
+            try await client.rejectGroupInvitation(membershipID: invitation.membershipID)
+            invitations.removeAll { $0.id == invitation.id }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -42,11 +70,6 @@ final class GroupsViewModel {
         }
     }
 
-    /// Swipe-to-delete di `GroupsScreen`. Kalau `group` dipunyai user ini
-    /// sebagai admin (creator), backend menghapus grup itu TOTAL (belum ada
-    /// transfer ownership) — makanya `GroupsScreen` menampilkan alert
-    /// konfirmasi ekstra khusus untuk kasus admin sebelum memanggil ini.
-    /// Kalau bukan admin, ini cuma leave (grup tetap ada untuk member lain).
     func leave(_ group: GroupSummary) async {
         errorMessage = nil
         do {

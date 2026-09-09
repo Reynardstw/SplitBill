@@ -289,4 +289,3 @@ enum ExpenseCalculator {
         return lhs.id.uuidString < rhs.id.uuidString
     }
 }
-

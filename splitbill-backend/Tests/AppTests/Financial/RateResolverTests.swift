@@ -26,4 +26,3 @@ struct RateResolverTests {
         #expect(result[serviceID] == 200)
     }
 }
-

@@ -17,11 +17,7 @@ struct ExpenseDetailScreen: View {
                     LabeledContent("Total", value: IDRFormatter.string(from: expense.declaredTotal))
                     LabeledContent("Versi finansial", value: String(expense.financialVersion))
                 }
-                // Status Accept/Reject tiap participant berakun -- badge
-                // merah di sini adalah cara PEMBUAT BILL tahu siapa yang
-                // menolak assignment-nya (lihat penjelasan di banner
-                // Accept/Reject di bawah), supaya dia tahu siapa yang perlu
-                // di-assign ulang tanpa harus mencari-cari di tiap item.
+
                 if expense.status == .pendingClaims {
                     Section("Participant") {
                         ForEach(expense.participants, id: \.participantID) { participant in
@@ -45,16 +41,7 @@ struct ExpenseDetailScreen: View {
                         }
                     }
                 }
-                // Pembuat bill yang menentukan SEMUA -- siapa bayar, siapa
-                // makan apa -- sekaligus di awal. Participant lain di sini
-                // TIDAK menentukan apa pun sendiri: cuma dapat notifikasi
-                // "ada bill baru buat kamu" berisi ringkasan, lalu tinggal
-                // Accept atau Reject untuk SELURUH bagiannya sekaligus (satu
-                // keputusan, bukan per item). Accept -> hasActed jadi true,
-                // ini yang memenuhi syarat finalisasi. Reject -> assignment
-                // TIDAK dihapus, cuma ditandai `rejectedAt` supaya pembuat
-                // bill melihat badge merah di daftar participant dan
-                // re-assign manual -- lihat `respondToAssignment`.
+
                 if expense.status == .pendingClaims, let ownParticipant, !ownParticipant.hasActed,
                    ownParticipant.rejectedAt == nil,
                    let assignedItems = assignedItemsSummary(expense: expense) {
@@ -207,11 +194,6 @@ struct ExpenseDetailScreen: View {
         return model.expense?.participants.first { $0.userID == currentUserID }
     }
 
-    /// Item-item yang sudah di-assign (oleh siapa pun -- biasanya pembuat
-    /// expense lewat form create) ke SAYA sendiri, dipakai banner konfirmasi
-    /// di atas. `nil` kalau saya tidak punya assignment apa pun yang perlu
-    /// dikonfirmasi (form create dari alur lama tanpa assignment, atau saya
-    /// bukan participant expense ini).
     private func assignedItemsSummary(expense: ExpenseDetail) -> (participantID: UUID, items: [ExpenseItem])? {
         guard let ownParticipant else { return nil }
         let items = expense.items.filter { $0.claimantIDs.contains(ownParticipant.participantID) }
@@ -223,13 +205,6 @@ struct ExpenseDetailScreen: View {
         model.expense?.participants.filter { $0.kind == "guest" } ?? []
     }
 
-    /// Tampilan assignment per item -- SEKARANG READ-ONLY untuk participant
-    /// berakun selain guest: siapa makan apa sudah diputuskan pembuat bill
-    /// di awal (lewat form create), bukan lagi ditoggle satu-satu di sini.
-    /// Satu-satunya aksi yang tersisa di layar ini untuk participant
-    /// berakun adalah banner Accept/Reject di atas (untuk SELURUH bagiannya
-    /// sekaligus). Guest tetap bisa ditoggle langsung karena assignment ke
-    /// guest berlaku seketika tanpa perlu konfirmasi apa pun.
     private func claimControls(item: ExpenseItem, participants: [ExpenseParticipant]) -> some View {
         ScrollView(.horizontal) {
             HStack {

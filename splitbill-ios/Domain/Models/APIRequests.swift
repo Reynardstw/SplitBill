@@ -40,9 +40,6 @@ enum AssignmentDecision: String, Encodable, Sendable {
     case reject
 }
 
-/// Body buat "Setuju"/"Tolak" satu ringkasan assignment sekaligus di
-/// `ExpenseDetailScreen` -- bukan per item. Lihat `ItemClaimService.respond`
-/// di backend.
 struct RespondToAssignmentRequest: Encodable, Sendable {
     let decision: AssignmentDecision
 }

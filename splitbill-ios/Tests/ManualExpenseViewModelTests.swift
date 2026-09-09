@@ -75,14 +75,6 @@ struct ManualExpenseViewModelTests {
         #expect(model.canSubmit)
     }
 
-    // MARK: - Per-item assignment ("siapa makan apa") tests
-    //
-    // Fitur ini nentuin "siapa makan item ini" LANGSUNG di form create,
-    // bukan nunggu tiap orang klaim satu-satu belakangan di layar detail.
-    // Cuma wajib/berlaku kalau grup SUDAH ADA (participantID sudah nyata) --
-    // alur ad-hoc dari Home (grup ad-hoc baru, participantID belum ada
-    // sampai submit) sengaja TIDAK divalidasi di sini.
-
     @Test("canSubmit is false when a group exists and an item has no assignment")
     func canSubmitFalseWhenItemUnassigned() {
         let alice = UUID()
@@ -94,7 +86,7 @@ struct ManualExpenseViewModelTests {
         model.selectedParticipantIDs = [alice, bob]
         model.items = [
             .init(name: "Food A", price: "10000", assignedParticipantIDs: [alice]),
-            .init(name: "Food B", price: "10000", assignedParticipantIDs: []) // unassigned
+            .init(name: "Food B", price: "10000", assignedParticipantIDs: [])
         ]
 
         #expect(!model.canSubmit, "an item with no assignment must block submission when the group already exists")
@@ -154,7 +146,7 @@ struct ManualExpenseViewModelTests {
         model.title = "Solo lunch"
         model.payerID = alice
         model.selectedParticipantIDs = [alice]
-        model.items = [.init(name: "Food", price: "10000")] // no assignment at all -- must block canSubmit
+        model.items = [.init(name: "Food", price: "10000")]
 
         let created = await model.create()
         let calls = await client.claimCalls
@@ -217,12 +209,6 @@ private func makeExpenseDetail(groupID: UUID, itemIDsByPosition: [Int: UUID], cl
     )
 }
 
-/// `ExpenseClient` mock yang MENCATAT panggilan `claim()` -- beda dari
-/// `MockExpenseClient` di atas yang semuanya cuma `throw`. State pencatatan
-/// diisolasi ke `actor` (`ClaimCallRecorder`) supaya tetap aman dipanggil
-/// dari kode `async` `ManualExpenseViewModel.create()`, sementara struct
-/// pembungkusnya sendiri tetap `Sendable` sesuai protokol `ExpenseClient`
-/// (yang cuma nyimpan REFERENCE ke recorder, bukan array mutable langsung).
 private struct RecordingExpenseClient: ExpenseClient {
     let itemIDsByPosition: [Int: UUID]
     let recorder = ClaimCallRecorder()
@@ -258,9 +244,6 @@ private struct RecordingExpenseClient: ExpenseClient {
     }
 }
 
-/// Actor pencatat panggilan `claim()`/`expense()` -- diisolasi dari struct
-/// `RecordingExpenseClient` di atas supaya aman dipanggil bersamaan dari
-/// kode async tanpa data race, sesuai aturan strict concurrency Swift 6.
 private actor ClaimCallRecorder {
     private var calls: [(itemID: UUID, participantID: UUID)] = []
     private var refetched = false

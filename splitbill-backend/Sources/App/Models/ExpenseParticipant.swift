@@ -10,12 +10,7 @@ final class ExpenseParticipant: Model, @unchecked Sendable {
     @Field(key: "position") var position: Int
     @Field(key: "has_acted") var hasActed: Bool
     @OptionalField(key: "acted_at") var actedAt: Date?
-    /// Diisi saat participant menekan "Reject" pada ringkasan
-    /// assignment miliknya (flow satu tombol untuk semua item, bukan
-    /// per-item). Tidak menghapus ItemClaim yang sudah ada -- cuma
-    /// penanda buat pembuat bill (badge merah) supaya dia yang re-assign
-    /// manual. `hasActed` TETAP false saat reject, jadi finalisasi tetap
-    /// terblok sampai pembuat bill menyelesaikannya.
+
     @OptionalField(key: "rejected_at") var rejectedAt: Date?
     @Timestamp(key: "created_at", on: .create) var createdAt: Date?
 

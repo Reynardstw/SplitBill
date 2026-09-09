@@ -119,4 +119,3 @@ enum MoneyAllocator {
         return lhs.id.uuidString < rhs.id.uuidString
     }
 }
-

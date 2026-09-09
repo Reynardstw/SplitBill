@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// Home screen — ringkasan "You're owed" / "You owe" + daftar Recent Bills
-/// lintas semua grup. Struktur & warna mengikuti mockup Figma
-/// (frame "Home page", node Frame 9 / Nav Bar / Frame 10 / Segmented Control / Bill Card).
-/// Data "Recent Bills" dishare 1:1 dengan Activity tab lewat `RecentBillsViewModel`
-/// (lihat `model.bills` dan `ActivityScreen`).
 struct HomeScreen: View {
     @State private var model: HomeViewModel
     @State private var showsNewBillFlow = false
@@ -34,101 +29,37 @@ struct HomeScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            header
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-            summaryCards
-                .padding(.horizontal, 16)
-            // Statis di atas seperti summaryCards/filterSegments -- BUKAN
-            // bagian dari List "Recent Bills" di bawah, supaya selalu
-            // kelihatan tanpa perlu scroll. Disembunyikan total (termasuk
-            // judulnya) kalau tidak ada bill yang perlu di-Accept/Reject.
-            if !model.bills.incomingBills.isEmpty {
-                incomingBillsSection
-                    .padding(.horizontal, 16)
-            }
-            filterSegments
-                .padding(.horizontal, 16)
-            recentBillsList
-        }
-        .background(Color.homeBackground)
-        .task {
-            if model.bills.recentBills.isEmpty { await model.bills.load() }
-        }
-        // Sheet pertama & satu-satunya yang dibuka langsung dari tombol "+":
-        // form bill (judul + item) tanpa grup/participant dulu. Sheet pilih
-        // grup baru muncul (menempel di atas, lihat NewBillFlowScreen) saat
-        // user menekan "Add Participant" di dalamnya.
-        .sheet(isPresented: $showsNewBillFlow) {
-            NewBillFlowScreen(
-                groupClient: groupClient,
-                friendshipClient: friendshipClient,
-                expenseClient: expenseClient,
-                receiptImporter: receiptImporter,
-                onCreated: { expense in
-                    // Tutup sheet form dulu, BARU push ke detail -- expense
-                    // yang baru dibuat harus langsung kebuka, sama seperti
-                    // kalau user nge-tap bill dari daftar Recent Bills (baris
-                    // 179 di file ini), bukan cuma balik ke Home tanpa
-                    // konfirmasi visual apa pun bahwa bill-nya sudah jadi.
-                    // Delay kecil supaya animasi dismiss sheet sempat
-                    // selesai sebelum NavigationStack push -- push yang
-                    // dipaksakan bersamaan dengan dismiss sheet bisa bikin
-                    // transisi keduanya tabrakan/keliatan aneh.
-                    showsNewBillFlow = false
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(400))
-                        router.navigate(to: .expense(expense.id))
+        recentBillsList
+            .navigationTitle("Hai \(model.displayName)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Tambah bill baru", systemImage: "plus") {
+                        showsNewBillFlow = true
                     }
                 }
-            )
-        }
-    }
-
-    // MARK: - Nav Bar
-
-    private var header: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("Hai \(model.displayName)")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.black)
-                // SF Symbol dipakai alih-alih emoji mentah supaya renderingnya
-                // konsisten di semua device/simulator (tidak bergantung pada
-                // emoji font glyph yang kadang belum ter-load di build fresh).
-                Image(systemName: "hand.wave.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color(hex: "#FFCC00"))
-                    .accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Hai \(model.displayName)")
-            Spacer()
-            Button {
-                showsNewBillFlow = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.1))
-                    .frame(width: 50, height: 50)
+            .task {
+                if model.bills.recentBills.isEmpty { await model.bills.load() }
             }
-            .buttonStyle(.plain)
-            // Liquid Glass asli (iOS 26+, lihat deployment target project).
-            // `.regular` tanpa `.tint()` supaya warnanya netral abu-abu tipis,
-            // konsisten dengan mockup Figma (bukan warna accent sistem).
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("Tambah bill baru")
-        }
-        .padding(10)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(hex: "#D9D9DC"))
-                .frame(height: 1)
-        }
-    }
 
-    // MARK: - Summary cards
+            .sheet(isPresented: $showsNewBillFlow) {
+                NewBillFlowScreen(
+                    groupClient: groupClient,
+                    friendshipClient: friendshipClient,
+                    expenseClient: expenseClient,
+                    receiptImporter: receiptImporter,
+                    onCreated: { expense in
+
+                        showsNewBillFlow = false
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(400))
+                            router.navigate(to: .expense(expense.id))
+                        }
+                    }
+                )
+            }
+    }
 
     private var summaryCards: some View {
         HStack(spacing: 10) {
@@ -149,14 +80,6 @@ struct HomeScreen: View {
         }
     }
 
-    // MARK: - Incoming bills
-
-    /// Section statis (BUKAN di dalam List "Recent Bills" di bawah) buat
-    /// bill yang pembuatnya sudah assign ke kita tapi belum kita
-    /// Accept/Reject -- muncul di antara summary card dan segmented
-    /// control, disembunyikan total kalau kosong (lihat pemanggilnya di
-    /// `body`). Card di-scroll HORIZONTAL (bukan vertical list) supaya
-    /// tidak makan tinggi layar walau incoming bill-nya banyak.
     private var incomingBillsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -186,8 +109,6 @@ struct HomeScreen: View {
         }
     }
 
-    // MARK: - Segmented control
-
     private var filterSegments: some View {
         HStack(spacing: 4) {
             ForEach(HomeFilter.allCases, id: \.self) { filter in
@@ -213,15 +134,22 @@ struct HomeScreen: View {
         .background(Capsule().fill(Color(hex: "#767680").opacity(0.12)))
     }
 
-    // MARK: - Recent bills
-    //
-    // Ini satu-satunya bagian screen yang scroll (List). Header, summary card,
-    // dan segmented control di atas tetap diam di layar — mengikuti pola HIG
-    // (ringkasan penting tetap terlihat, hanya konten yang bisa panjang yang
-    // digulir), dan pakai `List` (bukan VStack+ScrollView) supaya baris
-    // di-render lazily saat daftar bill makin banyak.
     private var recentBillsList: some View {
         List {
+            Section {
+                VStack(spacing: 14) {
+                    summaryCards
+                    if !model.bills.incomingBills.isEmpty {
+                        incomingBillsSection
+                    }
+                    filterSegments
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
             Section {
                 if model.bills.filteredBills.isEmpty {
                     ContentUnavailableView(
@@ -265,8 +193,6 @@ struct HomeScreen: View {
         }
     }
 }
-
-// MARK: - Summary card
 
 private struct SummaryCard: View {
     let title: String

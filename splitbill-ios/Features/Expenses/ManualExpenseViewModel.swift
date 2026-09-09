@@ -1,13 +1,6 @@
 import Foundation
 import Observation
 
-/// Draft pilihan participant dari `AdHocParticipantPickerSheet` — sengaja
-/// TIDAK menyentuh server sama sekali sampai expense benar-benar disubmit.
-/// Menyimpan grup existing yang dicentang (by id, member-nya ditarik saat
-/// finalize), friend yang dicentang (by email, dipakai `addMember`), dan
-/// guest baru (nama bebas, dipakai `addGuest`). Kalau grup baru batal
-/// dibuat (user membatalkan expense), tidak ada sampah apapun di server
-/// karena belum pernah ada request yang dikirim untuk draft ini.
 struct AdHocParticipantDraft: Equatable {
     var groupIDs: Set<UUID> = []
     var friendEmails: Set<String> = []
@@ -26,14 +19,7 @@ final class ManualExpenseViewModel {
         var name: String
         var quantity: Int
         var price: String
-        /// Siapa aja (dari `group.members`) yang di-assign makan/pesan item
-        /// ini, ditentukan LANGSUNG oleh pembuat expense di form ini --
-        /// bukan nunggu tiap orang klaim satu-satu belakangan. Cuma valid
-        /// dipakai kalau `group != nil` (grup existing, participantID sudah
-        /// pasti ada) -- lihat `itemAssignmentsAreValid`. Dikirim ke server
-        /// lewat `ExpenseClient.claim(itemID:participantID:)` satu-satu
-        /// SETELAH expense berhasil dibuat (item baru punya `id` beneran
-        /// setelah itu), bukan bagian dari `CreateExpenseRequest`.
+
         var assignedParticipantIDs: Set<UUID> = []
 
         init(id: UUID = UUID(), name: String = "", quantity: Int = 1, price: String = "", assignedParticipantIDs: Set<UUID> = []) {
@@ -45,21 +31,10 @@ final class ManualExpenseViewModel {
         }
     }
 
-    /// `nil` berarti belum ada grup terpilih — kondisi ini hanya terjadi saat
-    /// layar dibuka dari alur Home (`NewBillFlowScreen`) sebelum grup
-    /// benar-benar dibuat. Dipakai `GroupDetailScreen` selalu langsung terisi
-    /// lewat `init(group:...)` di bawah, jadi perilaku lama tidak berubah.
     private(set) var group: GroupDetail?
-    /// Draft dari `AdHocParticipantPickerSheet`, diisi lewat `setAdHocDraft(_:)`.
-    /// Baru "dicairkan" jadi `GroupDetail` beneran (createGroup + addMember +
-    /// addGuest) di dalam `create()`, sesaat sebelum expense-nya sendiri
-    /// disubmit — bukan begitu sheet ditutup.
+
     private(set) var adHocDraft: AdHocParticipantDraft?
-    /// Nama-nama yang bakal jadi participant kalau draft ini di-finalize,
-    /// dipakai section Participant buat preview sebelum grup beneran ada.
-    /// Diisi bareng `setAdHocDraft(_:)` karena view model ini sendiri tidak
-    /// tahu cara resolve `groupIDs`/`friendEmails` jadi nama (itu tanggung
-    /// jawab `AdHocParticipantPickerViewModel`).
+
     private(set) var adHocDraftPreviewNames: [String] = []
     var title = ""
     var payerID: UUID?
@@ -84,14 +59,9 @@ final class ManualExpenseViewModel {
 
     private let client: any ExpenseClient
     private let receiptImporter: any ReceiptImporter
-    /// Hanya terisi lewat init tanpa grup (alur Home) — dipakai `create()`
-    /// buat "mencairkan" `adHocDraft` jadi `GroupDetail` beneran sesaat
-    /// sebelum expense disubmit. `nil` di alur `GroupDetailScreen` karena
-    /// di sana grup sudah pasti ada sejak awal, tidak pernah butuh ini.
+
     private let groupClient: (any GroupClient)?
 
-    /// Dipakai `GroupDetailScreen` — grup selalu sudah ada sejak awal.
-    /// Perilaku tidak berubah dari sebelumnya.
     init(
         group: GroupDetail,
         client: any ExpenseClient,
@@ -106,11 +76,7 @@ final class ManualExpenseViewModel {
         let participantIDs = Set(group.members.map(\.participantID))
         self.selectedParticipantIDs = participantIDs
         self.payerID = group.members.first?.participantID
-        // `draftTitle`/`draftItems` dipakai saat layar ini dibuka lanjutan dari
-        // NewBillFlowScreen (alur dari tombol "+" Home): judul & item yang
-        // sudah diisi user sebelum memilih grup dibawa masuk supaya tidak
-        // perlu diketik ulang. Default kosong = perilaku lama, tidak berubah
-        // untuk pemanggilan dari GroupDetailScreen.
+
         if !draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.title = draftTitle
         }
@@ -119,10 +85,6 @@ final class ManualExpenseViewModel {
         }
     }
 
-    /// Dipakai `NewBillFlowScreen` (alur Home) — form dibuka SEBELUM grup
-    /// ada. Section Participant kosong sampai `setAdHocDraft(_:previewNames:)`
-    /// dipanggil dari `AdHocParticipantPickerSheet`; grup beneran baru dibuat
-    /// di dalam `create()`, bukan saat draft ini di-set.
     init(client: any ExpenseClient, receiptImporter: any ReceiptImporter, groupClient: any GroupClient) {
         self.group = nil
         self.client = client
@@ -132,29 +94,17 @@ final class ManualExpenseViewModel {
         self.payerID = nil
     }
 
-    /// Mengisi grup langsung — dipakai satu-satunya oleh `finalizeAdHocGroupIfNeeded()`
-    /// di bawah setelah grup ad-hoc selesai dibuat di server.
     func setGroup(_ newGroup: GroupDetail) {
         group = newGroup
         selectedParticipantIDs = Set(newGroup.members.map(\.participantID))
         payerID = newGroup.members.first?.participantID
     }
 
-    /// Dipanggil `AdHocParticipantPickerSheet` saat user menekan "Selesai".
-    /// Sengaja TIDAK ada request ke server di sini — cuma menyimpan pilihan
-    /// user secara lokal. `previewNames` dipakai section Participant supaya
-    /// user tetap lihat siapa saja yang bakal ikut, walau `GroupDetail`
-    /// asli belum ada.
     func setAdHocDraft(_ draft: AdHocParticipantDraft, previewNames: [String]) {
         adHocDraft = draft
         adHocDraftPreviewNames = previewNames
     }
 
-    /// "Mencairkan" `adHocDraft` jadi `GroupDetail` beneran: createGroup lalu
-    /// addMember/addGuest satu-satu, baru fetch detail lengkap dan panggil
-    /// `setGroup(_:)`. Dipanggil sekali di awal `create()`, sesaat sebelum
-    /// expense-nya sendiri disubmit — kalau user batal sebelum sampai sini,
-    /// tidak ada satupun request yang terkirim untuk draft ini.
     private func finalizeAdHocGroupIfNeeded() async -> Bool {
         guard group == nil else { return true }
         guard let draft = adHocDraft, !draft.isEmpty, let groupClient else {
@@ -218,10 +168,6 @@ final class ManualExpenseViewModel {
         return taxOverflow || serviceOverflow ? Int64.max : total
     }
 
-    /// Participant tervalidasi kalau grup sudah ada (payer + selection dari
-    /// member asli) ATAU draft ad-hoc sudah punya minimal satu pilihan
-    /// (grup belum dibuat — payer & pembagian baru bisa ditentukan setelah
-    /// `finalizeAdHocGroupIfNeeded()` jalan di `create()`).
     private var participantsAreValid: Bool {
         if group != nil {
             return payerID != nil &&
@@ -231,14 +177,6 @@ final class ManualExpenseViewModel {
         return adHocDraft?.isEmpty == false
     }
 
-    /// Assign per-item HANYA wajib kalau grup sudah pasti ada (dibuka dari
-    /// `GroupDetailScreen`) -- participantID-nya sudah nyata, bisa dipakai
-    /// validasi. Alur ad-hoc dari Home (grup ad-hoc baru, member/guest
-    /// belum py participantID sampai `create()` benar-benar submit) TIDAK
-    /// divalidasi di sini -- assignment untuk kasus itu tetap lewat flow
-    /// lama (klaim satu-satu belakangan di `ExpenseDetailScreen`), karena
-    /// gak ada participantID nyata buat diikat ke toggle assignment di form
-    /// ini selagi masih draft.
     private var itemAssignmentsAreValid: Bool {
         guard group != nil else { return true }
         return items.allSatisfy { !$0.assignedParticipantIDs.isEmpty }
@@ -336,9 +274,7 @@ final class ManualExpenseViewModel {
     }
 
     private func apply(_ draft: ReceiptDraft) {
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            title = draft.merchantName.map { "Struk \($0)" } ?? "Struk"
-        }
+
         if !draft.items.isEmpty {
             items = draft.items.map {
                 .init(name: $0.name, quantity: $0.quantity, price: String($0.totalPrice))
@@ -365,10 +301,7 @@ final class ManualExpenseViewModel {
         errorMessage = nil
         defer { isLoading = false }
         guard await finalizeAdHocGroupIfNeeded() else { return nil }
-        // `finalizeAdHocGroupIfNeeded()` mengisi `group`/`payerID`/
-        // `selectedParticipantIDs` lewat `setGroup(_:)` kalau tadinya masih
-        // draft ad-hoc; kalau sudah ada grup dari awal (GroupDetailScreen)
-        // fungsi itu langsung `return true` tanpa mengubah apapun.
+
         guard let payerID, let group else { return nil }
         do {
             let discountAmount = resolvedDiscountAmount
@@ -416,24 +349,6 @@ final class ManualExpenseViewModel {
         }
     }
 
-    /// Kirim assignment per-item ("si ini makan, si ini enggak") yang
-    /// ditentukan di form ini SETELAH expense berhasil dibuat -- item baru
-    /// punya `id` beneran setelah itu, `position`-nya cocok dengan index
-    /// `items` lokal karena backend nyimpen position dari urutan array yang
-    /// dikirim (lihat `ExpenseCreationService`, sama seperti `itemPositions`
-    /// punya diskon `.itemSpecific`).
-    ///
-    /// Assignment ke participant BERAKUN oleh pembuat (bukan self-claim)
-    /// TIDAK otomatis final -- backend tetap mewajibkan participant itu
-    /// sendiri buka expense dan konfirmasi sendiri sebelum expense bisa
-    /// finalize (lihat `ItemClaimService`/`ExpenseFinalizationService` di
-    /// backend: `hasActed` cuma ke-set milik actor, bukan target). Assignment
-    /// ke GUEST langsung berlaku karena guest tidak punya akun untuk
-    /// mengonfirmasi sendiri.
-    ///
-    /// Kalau ad-hoc (grup baru dari Home), `items` lokal tidak dianggap
-    /// punya assignment (`itemAssignmentsAreValid` tidak mewajibkannya di
-    /// kasus itu) jadi loop ini otomatis no-op untuk alur tersebut.
     private func submitItemAssignments(for expense: ExpenseDetail) async throws -> ExpenseDetail {
         let assignmentsByPosition = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.offset, $0.element.assignedParticipantIDs) })
         var didClaim = false

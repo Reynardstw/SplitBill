@@ -84,4 +84,3 @@ struct SimplifiedDebt: Sendable, Equatable {
     let toParticipantID: UUID
     let amount: Int64
 }
-

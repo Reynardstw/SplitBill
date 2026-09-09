@@ -37,7 +37,7 @@ struct GroupService: Sendable {
 
         return try await database.transaction { transaction in
             let participant = try await self.accountParticipant(for: userID, createdBy: actorID, on: transaction)
-            return try await self.addMembership(groupID: groupID, participantID: participant.requireID(), role: .member, on: transaction)
+            return try await self.addMembership(groupID: groupID, participantID: participant.requireID(), role: .member, status: .pending, on: transaction)
         }
     }
 
@@ -51,7 +51,8 @@ struct GroupService: Sendable {
         return try await database.transaction { transaction in
             let participant = Participant(guestName: name, createdBy: actorID)
             try await participant.save(on: transaction)
-            return try await self.addMembership(groupID: groupID, participantID: participant.requireID(), role: .member, on: transaction)
+
+            return try await self.addMembership(groupID: groupID, participantID: participant.requireID(), role: .member, status: .accepted, on: transaction)
         }
     }
 
@@ -61,9 +62,45 @@ struct GroupService: Sendable {
         }
         return try await GroupMember.query(on: database)
             .filter(\.$participant.$id == participant.requireID())
+            .filter(\.$status == GroupMemberStatus.accepted.rawValue)
             .with(\.$group)
             .sort(\.$createdAt, .descending)
             .paginate(pageRequest)
+    }
+
+    func pendingInvitations(userID: UUID, pageRequest: PageRequest, on database: any Database) async throws -> Page<GroupMember> {
+        guard let participant = try await Participant.query(on: database).filter(\.$user.$id == userID).first() else {
+            return .init(items: [], metadata: .init(page: pageRequest.page, per: pageRequest.per, total: 0))
+        }
+        return try await GroupMember.query(on: database)
+            .filter(\.$participant.$id == participant.requireID())
+            .filter(\.$status == GroupMemberStatus.pending.rawValue)
+            .with(\.$group) { group in
+                group.with(\.$creator)
+            }
+            .sort(\.$createdAt, .descending)
+            .paginate(pageRequest)
+    }
+
+    func respondToInvite(membershipID: UUID, actorID: UUID, accept: Bool, on database: any Database) async throws -> GroupMember? {
+        guard let participant = try await Participant.query(on: database).filter(\.$user.$id == actorID).first(),
+              let membership = try await GroupMember.query(on: database)
+                .filter(\.$id == membershipID)
+                .filter(\.$participant.$id == participant.requireID())
+                .filter(\.$status == GroupMemberStatus.pending.rawValue)
+                .first()
+        else {
+            throw APIError(status: .notFound, code: "invitation_not_found", message: "Undangan grup tidak ditemukan.")
+        }
+
+        if accept {
+            membership.status = GroupMemberStatus.accepted.rawValue
+            try await membership.save(on: database)
+            return membership
+        } else {
+            try await membership.delete(on: database)
+            return nil
+        }
     }
 
     func detail(groupID: UUID, actorID: UUID, on database: any Database) async throws -> (BillGroup, [GroupMember]) {
@@ -71,6 +108,7 @@ struct GroupService: Sendable {
               try await GroupMember.query(on: database)
                 .filter(\.$group.$id == groupID)
                 .filter(\.$participant.$id == participant.requireID())
+                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .first() != nil,
               let group = try await BillGroup.find(groupID, on: database)
         else {
@@ -79,6 +117,7 @@ struct GroupService: Sendable {
 
         let members = try await GroupMember.query(on: database)
             .filter(\.$group.$id == groupID)
+            .filter(\.$status == GroupMemberStatus.accepted.rawValue)
             .with(\.$participant) { participant in
                 participant.with(\.$user)
             }
@@ -87,11 +126,6 @@ struct GroupService: Sendable {
         return (group, members)
     }
 
-    /// Keluar dari grup. Kalau `actorID` adalah creator grup, seluruh grup
-    /// (beserta semua `GroupMember`-nya) dihapus — belum ada fitur transfer
-    /// ownership, jadi creator tidak bisa "cuma leave" sementara member lain
-    /// tetap punya grup itu. Member biasa (bukan creator) yang leave hanya
-    /// menghapus `GroupMember` miliknya sendiri, grup tetap ada untuk yang lain.
     func leave(groupID: UUID, actorID: UUID, on database: any Database) async throws {
         guard let group = try await BillGroup.find(groupID, on: database) else {
             throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
@@ -131,13 +165,13 @@ struct GroupService: Sendable {
         return participant
     }
 
-    private func addMembership(groupID: UUID, participantID: UUID, role: GroupMemberRole, on database: any Database) async throws -> GroupMember {
-        let member = GroupMember(groupID: groupID, participantID: participantID, role: role)
+    private func addMembership(groupID: UUID, participantID: UUID, role: GroupMemberRole, status: GroupMemberStatus, on database: any Database) async throws -> GroupMember {
+        let member = GroupMember(groupID: groupID, participantID: participantID, role: role, status: status)
         do {
             try await member.save(on: database)
             return member
         } catch let error as any DatabaseError where error.isConstraintFailure {
-            throw APIError(status: .conflict, code: "group_member_exists", message: "Participant sudah menjadi anggota grup.")
+            throw APIError(status: .conflict, code: "group_member_exists", message: "Participant sudah menjadi anggota grup, atau masih ada undangan pending.")
         }
     }
 }

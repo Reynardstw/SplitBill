@@ -1,12 +1,26 @@
 import Fluent
 import Vapor
+import VaporToOpenAPI
 
 struct GuestReportController: RouteCollection, Sendable {
     private let service = GuestReportService()
 
     func boot(routes: any RoutesBuilder) throws {
         routes.post("expenses", ":expenseID", "guest-report-tokens", use: create)
+            .openAPI(
+                summary: "Buat link laporan untuk guest",
+                description: "Membuat token opaque yang bisa dibagikan ke guest (tanpa akun) supaya mereka bisa lihat rincian tagihan mereka lewat link publik.",
+                body: .type(CreateGuestReportTokenRequest.self),
+                response: .type(GuestReportTokenResponse.self),
+                auth: .bearer()
+            )
+
         routes.delete("guest-report-tokens", ":tokenID", use: revoke)
+            .openAPI(
+                summary: "Cabut link laporan guest",
+                statusCode: .noContent,
+                auth: .bearer()
+            )
     }
 
     private func create(request: Request) async throws -> GuestReportTokenResponse {
@@ -36,6 +50,11 @@ struct PublicGuestReportController: RouteCollection, Sendable {
 
     func boot(routes: any RoutesBuilder) throws {
         routes.get("guest-reports", ":token", use: report)
+            .openAPI(
+                summary: "Lihat laporan guest (publik, tanpa login)",
+                description: "Endpoint publik -- tidak butuh auth, cukup token opaque dari link yang dibagikan.",
+                response: .type(GuestReportResponse.self)
+            )
     }
 
     private func report(request: Request) async throws -> GuestReportResponse {

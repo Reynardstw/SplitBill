@@ -2,12 +2,6 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// View model untuk sheet "pilih grup" — dipakai baik dari `HomeScreen`
-/// (tombol "+" langsung) maupun `NewBillFlowScreen` (setelah user menekan
-/// "Add Participant" di form bill baru). Diekstrak terpisah dari
-/// `HomeViewModel` supaya tidak menyeret properti ringkasan Home
-/// (displayName, total owed/owe, recent bills) ke tempat yang tidak
-/// membutuhkannya.
 @MainActor
 @Observable
 final class GroupPickerViewModel {
@@ -22,7 +16,6 @@ final class GroupPickerViewModel {
         self.groupClient = groupClient
     }
 
-    /// Dipanggil setiap kali sheet pilih-grup dibuka, supaya daftarnya tetap up to date.
     func loadGroupsForPicker() async {
         isLoadingGroups = true
         pickerErrorMessage = nil
@@ -34,8 +27,6 @@ final class GroupPickerViewModel {
         }
     }
 
-    /// Ambil detail lengkap grup yang dipilih (dibutuhkan `ManualExpenseScreen`
-    /// karena butuh daftar member, bukan cuma nama+role dari `GroupSummary`).
     func loadGroupDetail(id: UUID) async -> GroupDetail? {
         isLoadingSelectedGroup = true
         pickerErrorMessage = nil
@@ -49,19 +40,10 @@ final class GroupPickerViewModel {
     }
 }
 
-/// Sheet pilih grup, dipakai dari `HomeScreen` maupun `NewBillFlowScreen`.
-/// `ManualExpenseScreen` yang sudah ada butuh `GroupDetail` (bukan sekadar
-/// `GroupSummary`) karena perlu daftar member untuk memilih pembayar &
-/// peserta, jadi sheet ini mengambil detail lengkap begitu satu grup dipilih.
 struct GroupPickerSheet: View {
     let model: GroupPickerViewModel
     let onSelect: @MainActor (GroupDetail) -> Void
-    /// Aksi tombol "Batal". Default `nil` berarti pakai `dismiss()` bawaan
-    /// (dipakai saat `GroupPickerSheet` ditampilkan sebagai sheet mandiri).
-    /// `NewBillFlowScreen` mengisi ini untuk kembali ke step form bill,
-    /// karena di sana `GroupPickerSheet` bukan sheet terpisah melainkan
-    /// salah satu "step" dari satu sheet yang sama — `dismiss()` di situ
-    /// akan menutup seluruh alur, bukan mundur satu langkah.
+
     var onCancel: (@MainActor () -> Void)?
     @Environment(\.dismiss) private var dismiss
 
@@ -117,9 +99,6 @@ struct GroupPickerSheet: View {
                 }
             }
         }
-        // Sengaja tidak diberi `.presentationDetents` supaya sheet tampil
-        // full-height langsung (perilaku default `.sheet`), sama seperti pola
-        // "tambah alarm" di app Clock — bukan medium-detent yang cuma
-        // menutup separuh layar.
+
     }
 }

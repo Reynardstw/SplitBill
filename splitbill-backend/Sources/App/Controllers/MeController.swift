@@ -1,17 +1,20 @@
 import Fluent
 import Vapor
+import VaporToOpenAPI
 
-/// Endpoint agregat "tentang saya" lintas grup — saat ini cuma recent bills
-/// (dipakai Home & Activity di iOS), tapi sengaja dikasih nama generik `me`
-/// (bukan `home` atau `activity`) supaya endpoint agregat lain yang scope-nya
-/// mirip (mis. notifikasi, ringkasan profil) bisa numpang di controller yang
-/// sama nanti tanpa perlu controller baru per screen.
 struct MeController: RouteCollection, Sendable {
     private let service = MeService()
 
     func boot(routes: any RoutesBuilder) throws {
         let me = routes.grouped("me")
+
         me.get("recent-bills", use: recentBills)
+            .openAPI(
+                summary: "Ringkasan tagihan terbaru lintas grup",
+                description: "Dipakai layar Home & Activity di iOS -- termasuk total kamu-diutangi, kamu-berutang, dan flag needsAction (assignment yang perlu di-accept).",
+                response: .type(RecentBillsResponse.self),
+                auth: .bearer()
+            )
     }
 
     private func recentBills(request: Request) async throws -> RecentBillsResponse {

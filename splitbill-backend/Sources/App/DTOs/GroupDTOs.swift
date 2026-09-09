@@ -47,6 +47,7 @@ struct GroupParticipantResponse: Content {
     let membershipID: UUID
     let participantID: UUID
     let role: GroupMemberRole
+    let status: GroupMemberStatus
     let kind: String
     let user: UserResponse?
     let guestName: String?
@@ -55,6 +56,7 @@ struct GroupParticipantResponse: Content {
         self.membershipID = try member.requireID()
         self.participantID = try member.participant.requireID()
         self.role = GroupMemberRole(rawValue: member.role) ?? .member
+        self.status = GroupMemberStatus(rawValue: member.status) ?? .accepted
         if let user = member.participant.user {
             self.kind = "user"
             self.user = try .init(user: user)
@@ -64,5 +66,21 @@ struct GroupParticipantResponse: Content {
             self.user = nil
             self.guestName = member.participant.guestName
         }
+    }
+}
+
+struct GroupInvitationResponse: Content {
+    let membershipID: UUID
+    let groupID: UUID
+    let groupName: String
+    let invitedBy: UserResponse
+    let createdAt: Date?
+
+    init(membership: GroupMember) throws {
+        self.membershipID = try membership.requireID()
+        self.groupID = try membership.group.requireID()
+        self.groupName = membership.group.name
+        self.invitedBy = try .init(user: membership.group.creator)
+        self.createdAt = membership.createdAt
     }
 }

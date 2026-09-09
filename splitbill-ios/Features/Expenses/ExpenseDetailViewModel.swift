@@ -35,14 +35,6 @@ final class ExpenseDetailViewModel {
         }
     }
 
-    /// Satu keputusan Accept/Reject untuk SELURUH assignment yang sudah
-    /// dibuat pembuat expense ke `participantID` sekaligus -- dipakai
-    /// banner ringkasan "Kamu di-assign untuk: ..." di layar detail.
-    /// Bukan lagi loop `claim()` per item: satu panggilan ke endpoint
-    /// `respond` yang menandai `hasActed`/`rejectedAt` participant ini
-    /// langsung untuk seluruh expense. Reject TIDAK menghapus assignment
-    /// yang sudah ada -- pembuat expense yang lihat badge merah dan
-    /// re-assign manual (lihat `ItemClaimService.respond` di backend).
     func respondToAssignment(participantID: UUID, decision: AssignmentDecision) async {
         await mutate {
             _ = try await client.respond(expenseID: expenseID, participantID: participantID, decision: decision)

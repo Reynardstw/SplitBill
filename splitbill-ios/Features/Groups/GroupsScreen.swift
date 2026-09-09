@@ -3,41 +3,69 @@ import SwiftUI
 struct GroupsScreen: View {
     @State private var model: GroupsViewModel
     @State private var showsCreateGroup = false
-    /// Grup yang mau di-swipe-hapus SEDANG dikonfirmasi lewat alert — hanya
-    /// dipakai untuk kasus admin (leave = hapus grup total, jadi butuh
-    /// konfirmasi ekstra sebelum benar-benar terjadi).
+
     @State private var groupPendingDeleteConfirmation: GroupSummary?
     @Environment(AppRouter.self) private var router
-    let onSignOut: @MainActor () async -> Void
 
-    init(client: any GroupClient, onSignOut: @escaping @MainActor () async -> Void) {
+    init(client: any GroupClient) {
         _model = State(initialValue: .init(client: client))
-        self.onSignOut = onSignOut
     }
 
     var body: some View {
+        groupsList
+            .refreshable { await model.load() }
+            .navigationTitle("Grup")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Grup Baru", systemImage: "plus") {
+                        showsCreateGroup = true
+                    }
+                }
+            }
+            .task { if model.groups.isEmpty { await model.load() } }
+            .sheet(isPresented: $showsCreateGroup) {
+                createGroupSheet
+            }
+    }
+
+    private var visibleGroups: [GroupSummary] {
+        model.groups.filter { group in
+            !group.name.hasPrefix("Bill: ") && group.name != "Bill Pribadi"
+        }
+    }
+
+    private var groupsList: some View {
         List {
             if let error = model.errorMessage {
                 Text(error).foregroundStyle(.red)
             }
-            ForEach(model.groups) { group in
-                Button {
-                    router.navigate(to: .group(group.id))
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(group.name).font(.headline)
-                        Text(group.role == .admin ? "Admin" : "Member")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            if !model.invitations.isEmpty {
+                Section("Incoming Group Invitation") {
+                    ForEach(model.invitations) { invitation in
+                        invitationRow(invitation)
                     }
                 }
-                .buttonStyle(.plain)
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button("Hapus", systemImage: "trash", role: .destructive) {
-                        if group.role == .admin {
-                            groupPendingDeleteConfirmation = group
-                        } else {
-                            Task { await model.leave(group) }
+            }
+            Section("Group List") {
+                ForEach(visibleGroups) { group in
+                    Button {
+                        router.navigate(to: .group(group.id))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(group.name).font(.headline)
+                            Text(group.role == .admin ? "Admin" : "Member")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Hapus", systemImage: "trash", role: .destructive) {
+                            if group.role == .admin {
+                                groupPendingDeleteConfirmation = group
+                            } else {
+                                Task { await model.leave(group) }
+                            }
                         }
                     }
                 }
@@ -59,31 +87,43 @@ struct GroupsScreen: View {
             Text("Kamu admin grup \"\(group.name)\". Menghapusnya akan menghapus grup ini untuk SEMUA anggota, bukan cuma kamu.")
         }
         .overlay {
-            if model.isLoading && model.groups.isEmpty { ProgressView() }
-            if !model.isLoading && model.groups.isEmpty {
+            if model.isLoading && model.groups.isEmpty && model.invitations.isEmpty { ProgressView() }
+            if !model.isLoading && visibleGroups.isEmpty && model.invitations.isEmpty {
                 ContentUnavailableView("Belum ada grup", systemImage: "person.3", description: Text("Buat grup untuk mulai mencatat split bill."))
             }
         }
-        .navigationTitle("Grup")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Button("Friend", systemImage: "person.2") { router.navigate(to: .friends) }
-                    Button("Keluar", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        Task { await onSignOut() }
-                    }
-                } label: {
-                    Label("Akun", systemImage: "person.crop.circle")
-                }
+        .scrollContentBackground(.hidden)
+        .background(Color.homeBackground)
+    }
+
+    private func invitationRow(_ invitation: GroupInvitation) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(invitation.groupName).font(.headline)
+                Text("Diundang oleh \(invitation.invitedBy.displayName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Grup Baru", systemImage: "plus") { showsCreateGroup = true }
+            Spacer()
+            Button {
+                Task { await model.acceptInvitation(invitation) }
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.green)
             }
-        }
-        .refreshable { await model.load() }
-        .task { if model.groups.isEmpty { await model.load() } }
-        .sheet(isPresented: $showsCreateGroup) {
-            createGroupSheet
+            .buttonStyle(.plain)
+            .disabled(model.isRespondingToInvitation)
+
+            Button {
+                Task { await model.rejectInvitation(invitation) }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isRespondingToInvitation)
         }
     }
 
@@ -107,6 +147,5 @@ struct GroupsScreen: View {
                 }
             }
         }
-        .presentationDetents([.medium])
     }
 }

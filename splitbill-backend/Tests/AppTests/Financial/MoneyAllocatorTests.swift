@@ -30,4 +30,3 @@ struct MoneyAllocatorTests {
         #expect(result[FinancialTestFixtures.carolID] == 0)
     }
 }
-

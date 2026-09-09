@@ -20,4 +20,3 @@ struct HealthRouteTests {
         try await app.asyncShutdown()
     }
 }
-
