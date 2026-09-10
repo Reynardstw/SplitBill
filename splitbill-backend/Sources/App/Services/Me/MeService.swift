@@ -17,6 +17,7 @@ struct MeService: Sendable {
 
         let groupIDs = try await GroupMember.query(on: database)
             .filter(\.$participant.$id == myParticipantID)
+            .filter(\.$status == GroupMemberStatus.accepted.rawValue)
             .all()
             .map { $0.$group.id }
         guard !groupIDs.isEmpty else {

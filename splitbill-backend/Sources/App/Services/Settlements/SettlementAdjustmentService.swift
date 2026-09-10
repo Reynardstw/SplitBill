@@ -34,6 +34,7 @@ struct SettlementAdjustmentService: Sendable {
                   try await GroupMember.query(on: transaction)
                     .filter(\.$group.$id == adjustment.expense.$group.id)
                     .filter(\.$participant.$id == actorParticipant.requireID())
+                    .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                     .first() != nil
             else {
                 throw APIError.unauthorized

@@ -13,6 +13,7 @@ struct ExpenseReadService: Sendable {
               try await GroupMember.query(on: database)
                 .filter(\.$group.$id == groupID)
                 .filter(\.$participant.$id == actorParticipant.requireID())
+                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .first() != nil
         else {
             throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
@@ -40,6 +41,7 @@ struct ExpenseReadService: Sendable {
               try await GroupMember.query(on: database)
                 .filter(\.$group.$id == expense.$group.id)
                 .filter(\.$participant.$id == actorParticipant.requireID())
+                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .first() != nil
         else {
             throw APIError(status: .notFound, code: "expense_not_found", message: "Expense tidak ditemukan.")

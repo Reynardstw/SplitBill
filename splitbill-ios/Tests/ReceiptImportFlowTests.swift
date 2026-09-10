@@ -18,6 +18,7 @@ struct ReceiptImportFlowTests {
                     membershipID: UUID(),
                     participantID: participantID,
                     role: .admin,
+                    status: .accepted,
                     kind: "guest",
                     user: nil,
                     guestName: "Guest"

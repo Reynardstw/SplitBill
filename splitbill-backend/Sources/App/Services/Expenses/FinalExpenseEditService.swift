@@ -44,6 +44,7 @@ struct FinalExpenseEditService: Sendable {
 
             let groupParticipantIDs = Set(try await GroupMember.query(on: transaction)
                 .filter(\.$group.$id == expense.$group.id)
+                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .all(\.$participant.$id))
             let participantIDs = Set(input.participantIDs)
             guard participantIDs.count == input.participantIDs.count,

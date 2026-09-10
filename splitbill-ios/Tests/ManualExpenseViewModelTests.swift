@@ -18,6 +18,7 @@ struct ManualExpenseViewModelTests {
                     membershipID: UUID(),
                     participantID: participantID,
                     role: .admin,
+                    status: .accepted,
                     kind: "guest",
                     user: nil,
                     guestName: "Guest"
@@ -56,6 +57,7 @@ struct ManualExpenseViewModelTests {
                     membershipID: UUID(),
                     participantID: participantID,
                     role: .admin,
+                    status: .accepted,
                     kind: "guest",
                     user: nil,
                     guestName: "Guest"
@@ -170,6 +172,7 @@ private func makeGroup(participantIDs: [UUID]) -> GroupDetail {
                 membershipID: UUID(),
                 participantID: id,
                 role: index == 0 ? .admin : .member,
+                status: .accepted,
                 kind: "user",
                 user: .init(id: id, email: "p\(index)@test.local", displayName: "Participant \(index)", createdAt: nil),
                 guestName: nil

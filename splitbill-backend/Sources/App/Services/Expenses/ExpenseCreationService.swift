@@ -31,6 +31,7 @@ struct ExpenseCreationService: Sendable {
             return try await database.transaction { transaction in
                 let groupMembers = try await GroupMember.query(on: transaction)
                 .filter(\.$group.$id == groupID)
+                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .with(\.$participant)
                 .sort(\.$createdAt, .ascending)
                 .all()
