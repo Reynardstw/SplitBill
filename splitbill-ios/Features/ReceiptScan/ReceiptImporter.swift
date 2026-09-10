@@ -42,4 +42,5 @@ actor VisionReceiptImporter: ReceiptImporter {
         #endif
         return parser.parse(lines: lines)
     }
+
 }

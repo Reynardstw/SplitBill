@@ -50,6 +50,9 @@ struct ReceiptImportFlowTests {
 
         await model.importReceipt(pages: [Data([1, 2, 3])])
         #expect(model.receiptNeedsConfirmation)
+        // Judul tidak boleh diisi dari nama merchant hasil OCR -- penamaan bill
+        // sepenuhnya milik pengguna.
+        #expect(model.title.isEmpty, "hasil scan tidak boleh menamai bill sendiri")
         #expect(!model.canSubmit)
         #expect(await model.create() == nil)
         #expect(await client.numberOfCreates() == 0)
@@ -58,6 +61,7 @@ struct ReceiptImportFlowTests {
             model.items[index].assignedParticipantIDs = [participantID]
         }
 
+        model.title = "Warung"
         model.confirmReceiptReview()
         #expect(model.canSubmit)
     }

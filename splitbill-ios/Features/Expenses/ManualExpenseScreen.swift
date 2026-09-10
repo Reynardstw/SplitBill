@@ -9,8 +9,11 @@ struct ManualExpenseScreen: View {
     @Environment(\.dismiss) private var dismiss
     let onCreated: @MainActor (ExpenseDetail) -> Void
 
-    /// Hanya diisi untuk bill lepas: mengembalikan pengguna ke tahap pemilihan peserta.
-    let onChangeParticipants: (@MainActor () -> Void)?
+    /// Diisi hanya kalau layar ini tahap kedua dari sebuah alur. HIG melarang
+    /// Back dan Cancel muncul bersamaan di sisi kiri, jadi kehadiran closure ini
+    /// yang menentukan mana yang dipakai.
+    let onBack: (@MainActor () -> Void)?
+
 
     init(
         group: GroupDetail,
@@ -27,7 +30,7 @@ struct ManualExpenseScreen: View {
             draftTitle: draftTitle,
             draftItems: draftItems
         ))
-        self.onChangeParticipants = nil
+        self.onBack = nil
         self.onCreated = onCreated
     }
 
@@ -38,7 +41,7 @@ struct ManualExpenseScreen: View {
         pendingGuests: [NewGuestParticipantRequest],
         client: any ExpenseClient,
         receiptImporter: any ReceiptImporter,
-        onChangeParticipants: (@MainActor () -> Void)? = nil,
+        onBack: (@MainActor () -> Void)? = nil,
         onCreated: @escaping @MainActor (ExpenseDetail) -> Void
     ) {
         _model = State(initialValue: .init(
@@ -47,7 +50,7 @@ struct ManualExpenseScreen: View {
             client: client,
             receiptImporter: receiptImporter
         ))
-        self.onChangeParticipants = onChangeParticipants
+        self.onBack = onBack
         self.onCreated = onCreated
     }
 
@@ -82,12 +85,6 @@ struct ManualExpenseScreen: View {
                     }
                     .padding(.vertical, 4)
 
-                    if let onChangeParticipants {
-                        Button("Change Participants", systemImage: "arrow.triangle.2.circlepath") {
-                            onChangeParticipants()
-                        }
-                    }
-
                     Button("Scan Receipt", systemImage: "doc.viewfinder") {
                         if let error = DocumentScannerView.availabilityError {
                             model.setError(error.localizedDescription)
@@ -103,7 +100,19 @@ struct ManualExpenseScreen: View {
                 Section {
                     ForEach($model.items) { $item in
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField("Item name", text: $item.name)
+                            HStack {
+                                TextField("Item name", text: $item.name)
+                                Button {
+                                    model.removeItem(id: item.id)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 20))
+                                        .foregroundStyle(.secondary)
+                                }
+                                // Tanpa .borderless, seluruh baris ikut jadi area tap.
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Remove item")
+                            }
                             HStack {
                                 Stepper("x \(item.quantity)", value: $item.quantity, in: 1...99)
                                 TextField("Total price", text: $item.price)
@@ -166,7 +175,11 @@ struct ManualExpenseScreen: View {
             .navigationTitle("Manual Expense")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    if let onBack {
+                        Button("Back", systemImage: "chevron.backward") { onBack() }
+                    } else {
+                        Button("Cancel") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {

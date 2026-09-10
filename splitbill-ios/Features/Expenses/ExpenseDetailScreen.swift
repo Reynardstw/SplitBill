@@ -47,19 +47,27 @@ struct ExpenseDetailScreen: View {
                    let assignedItems = assignedItemsSummary(expense: expense) {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("You're assigned to:")
-                                .font(.subheadline.weight(.semibold))
-                            ForEach(assignedItems.items) { item in
-                                HStack {
-                                    Text(item.name)
-                                    Spacer()
-                                    Text(IDRFormatter.string(from: item.totalPrice))
+                            if assignedItems.items.isEmpty {
+                                Text("Nothing is assigned to you")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Accept to confirm you owe nothing, or Reject if this looks wrong.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("You're assigned to:")
+                                    .font(.subheadline.weight(.semibold))
+                                ForEach(assignedItems.items) { item in
+                                    HStack {
+                                        Text(item.name)
+                                        Spacer()
+                                        Text(IDRFormatter.string(from: item.totalPrice))
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                                 }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                LabeledContent("Your total share", value: IDRFormatter.string(from: assignedItems.items.reduce(0) { $0 + $1.totalPrice }))
+                                    .font(.subheadline.weight(.semibold))
                             }
-                            LabeledContent("Your total share", value: IDRFormatter.string(from: assignedItems.items.reduce(0) { $0 + $1.totalPrice }))
-                                .font(.subheadline.weight(.semibold))
                             HStack {
                                 Button("Accept") {
                                     Task { await model.respondToAssignment(participantID: assignedItems.participantID, decision: .accept) }
@@ -101,15 +109,6 @@ struct ExpenseDetailScreen: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                    }
-                }
-                if expense.status == .pendingClaims, let ownParticipant, !ownParticipant.hasActed {
-                    Section {
-                        Button("I didn't order anything") {
-                            Task { await model.markNoItems() }
-                        }
-                    } footer: {
-                        Text("Tap this if you don't need to claim any items.")
                     }
                 }
                 if !expense.settlements.isEmpty || !expense.adjustments.isEmpty {
@@ -196,8 +195,10 @@ struct ExpenseDetailScreen: View {
 
     private func assignedItemsSummary(expense: ExpenseDetail) -> (participantID: UUID, items: [ExpenseItem])? {
         guard let ownParticipant else { return nil }
+        // Item kosong tetap dikembalikan: peserta yang tidak kebagian item pun
+        // wajib menekan Accept/Reject, karena bill baru final setelah semua
+        // pemilik akun bertindak.
         let items = expense.items.filter { $0.claimantIDs.contains(ownParticipant.participantID) }
-        guard !items.isEmpty else { return nil }
         return (ownParticipant.participantID, items)
     }
 

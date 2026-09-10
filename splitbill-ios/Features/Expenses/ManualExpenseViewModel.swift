@@ -228,12 +228,8 @@ final class ManualExpenseViewModel {
     }
 
     private func apply(_ draft: ReceiptDraft) {
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let merchantName = draft.merchantName,
-           !merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            title = merchantName
-        }
-
+        // Judul sengaja tidak diisi dari nama merchant hasil OCR -- biar
+        // pengguna yang menamai sendiri.
         if !draft.items.isEmpty {
             items = draft.items.map {
                 .init(name: $0.name, quantity: $0.quantity, price: String($0.totalPrice))
@@ -244,6 +240,11 @@ final class ManualExpenseViewModel {
         service = draft.service > 0 ? String(draft.service) : ""
         receiptReviewLines = draft.reviewLines
         receiptNeedsConfirmation = true
+    }
+
+    func removeItem(id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        removeItems(at: IndexSet(integer: index))
     }
 
     func removeItems(at offsets: IndexSet) {

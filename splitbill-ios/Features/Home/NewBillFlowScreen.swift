@@ -71,7 +71,7 @@ struct NewBillFlowScreen: View {
                 pendingGuests: pendingGuests,
                 client: expenseClient,
                 receiptImporter: receiptImporter,
-                onChangeParticipants: { stage = .picking },
+                onBack: { stage = .picking },
                 onCreated: onCreated
             )
         }
