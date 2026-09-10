@@ -4,6 +4,8 @@ struct GroupDetailScreen: View {
     @State private var model: GroupDetailViewModel
     @State private var memberSheet: MemberSheet?
     @State private var showsExpense = false
+    @State private var selectedMember: GroupParticipant?
+    @State private var pendingRemoval: GroupParticipant?
     @Environment(AppRouter.self) private var router
     private let expenseClient: any ExpenseClient
     private let receiptImporter: any ReceiptImporter
@@ -16,6 +18,7 @@ struct GroupDetailScreen: View {
 
     init(
         groupID: UUID,
+        currentUserID: UUID?,
         groupClient: any GroupClient,
         expenseClient: any ExpenseClient,
         friendshipClient: any FriendshipClient,
@@ -23,6 +26,7 @@ struct GroupDetailScreen: View {
     ) {
         _model = State(initialValue: .init(
             groupID: groupID,
+            currentUserID: currentUserID,
             client: groupClient,
             expenseClient: expenseClient,
             friendshipClient: friendshipClient
@@ -30,6 +34,8 @@ struct GroupDetailScreen: View {
         self.expenseClient = expenseClient
         self.receiptImporter = receiptImporter
     }
+
+    private let avatarColumns = [GridItem(.adaptive(minimum: 72, maximum: 88), spacing: 16)]
 
     var body: some View {
         List {
@@ -60,17 +66,12 @@ struct GroupDetailScreen: View {
                     }
                 }
                 Section("Anggota") {
-                    ForEach(group.members) { member in
-                        HStack {
-                            Image(systemName: member.kind == "guest" ? "person.crop.circle.badge.questionmark" : "person.crop.circle")
-                            VStack(alignment: .leading) {
-                                Text(member.displayName)
-                                Text(member.kind == "guest" ? "Guest" : member.role.rawValue.capitalized)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                    LazyVGrid(columns: avatarColumns, spacing: 16) {
+                        ForEach(group.members) { member in
+                            memberAvatar(member)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
                 Section {
                     Button("Tambah friend", systemImage: "person.badge.plus") {
@@ -100,6 +101,98 @@ struct GroupDetailScreen: View {
                 }
             }
         }
+        .sheet(item: $selectedMember) { member in memberDetailSheet(member) }
+        .confirmationDialog(
+            "Batalkan undangan \(pendingRemoval?.displayName ?? "")?",
+            isPresented: .init(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Batalkan Undangan", role: .destructive) {
+                if let member = pendingRemoval {
+                    Task { await model.removeMember(membershipID: member.membershipID) }
+                }
+                pendingRemoval = nil
+            }
+            Button("Batal", role: .cancel) { pendingRemoval = nil }
+        }
+    }
+
+    private func memberDetailSheet(_ member: GroupParticipant) -> some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Image(systemName: member.kind == "guest" ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
+                            .font(.system(size: 40))
+                        VStack(alignment: .leading) {
+                            Text(member.displayName).font(.headline)
+                            if let email = member.user?.email {
+                                Text(email).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Text(captionText(for: member)).foregroundStyle(.secondary)
+                }
+                if model.isCurrentUserAdmin, model.currentUserID != member.user?.id {
+                    Section {
+                        Button("Keluarkan dari Grup", role: .destructive) {
+                            let membershipID = member.membershipID
+                            selectedMember = nil
+                            Task { await model.removeMember(membershipID: membershipID) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Anggota")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Tutup") { selectedMember = nil }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    @ViewBuilder
+    private func memberAvatar(_ member: GroupParticipant) -> some View {
+        VStack(spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                Image(systemName: member.kind == "guest" ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(member.status == .pending ? .secondary : .primary)
+                if model.isCurrentUserAdmin, member.status == .pending {
+                    Button {
+                        pendingRemoval = member
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.white, .red)
+                            .background(Circle().fill(.white))
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -6, y: -6)
+                }
+            }
+            Text(member.displayName)
+                .font(.caption)
+                .lineLimit(1)
+            Text(captionText(for: member))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard model.isCurrentUserAdmin, member.status == .accepted else { return }
+            selectedMember = member
+        }
+    }
+
+    private func captionText(for member: GroupParticipant) -> String {
+        if member.status == .pending { return "Pending" }
+        return member.kind == "guest" ? "Guest" : member.role.rawValue.capitalized
     }
 
     @ViewBuilder

@@ -108,7 +108,6 @@ struct GroupService: Sendable {
               try await GroupMember.query(on: database)
                 .filter(\.$group.$id == groupID)
                 .filter(\.$participant.$id == participant.requireID())
-                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .first() != nil,
               let group = try await BillGroup.find(groupID, on: database)
         else {
@@ -117,13 +116,24 @@ struct GroupService: Sendable {
 
         let members = try await GroupMember.query(on: database)
             .filter(\.$group.$id == groupID)
-            .filter(\.$status == GroupMemberStatus.accepted.rawValue)
             .with(\.$participant) { participant in
                 participant.with(\.$user)
             }
             .sort(\.$createdAt, .ascending)
             .all()
         return (group, members)
+    }
+
+    func removeMember(groupID: UUID, membershipID: UUID, actorID: UUID, on database: any Database) async throws {
+        _ = try await requireAdmin(groupID: groupID, actorID: actorID, on: database)
+        guard let membership = try await GroupMember.query(on: database)
+            .filter(\.$id == membershipID)
+            .filter(\.$group.$id == groupID)
+            .first()
+        else {
+            throw APIError(status: .notFound, code: "group_member_not_found", message: "Anggota grup tidak ditemukan.")
+        }
+        try await membership.delete(on: database)
     }
 
     func leave(groupID: UUID, actorID: UUID, on database: any Database) async throws {

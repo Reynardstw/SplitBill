@@ -57,6 +57,14 @@ struct GroupController: RouteCollection, Sendable {
                 auth: .bearer()
             )
 
+        groups.delete(":groupID", "members", ":membershipID", use: removeMember)
+            .openAPI(
+                summary: "Hapus anggota grup",
+                description: "Admin (creator) menghapus membership, baik yang masih pending maupun yang sudah accepted.",
+                statusCode: .noContent,
+                auth: .bearer()
+            )
+
         groups.get("invitations", use: listInvitations)
             .openAPI(
                 summary: "Daftar undangan grup pending",
@@ -125,6 +133,14 @@ struct GroupController: RouteCollection, Sendable {
         let groupID = try request.parameters.require("groupID", as: UUID.self)
         let userID = try request.auth.require(User.self).requireID()
         try await service.leave(groupID: groupID, actorID: userID, on: request.db)
+        return .noContent
+    }
+
+    private func removeMember(request: Request) async throws -> HTTPStatus {
+        let groupID = try request.parameters.require("groupID", as: UUID.self)
+        let membershipID = try request.parameters.require("membershipID", as: UUID.self)
+        let userID = try request.auth.require(User.self).requireID()
+        try await service.removeMember(groupID: groupID, membershipID: membershipID, actorID: userID, on: request.db)
         return .noContent
     }
 

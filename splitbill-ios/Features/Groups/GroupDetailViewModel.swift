@@ -15,20 +15,29 @@ final class GroupDetailViewModel {
     var isAddingFriend = false
 
     let groupID: UUID
+    let currentUserID: UUID?
     private let client: any GroupClient
     private let expenseClient: any ExpenseClient
     private let friendshipClient: any FriendshipClient
+    private(set) var isRemovingMember = false
 
     init(
         groupID: UUID,
+        currentUserID: UUID?,
         client: any GroupClient,
         expenseClient: any ExpenseClient,
         friendshipClient: any FriendshipClient
     ) {
         self.groupID = groupID
+        self.currentUserID = currentUserID
         self.client = client
         self.expenseClient = expenseClient
         self.friendshipClient = friendshipClient
+    }
+
+    var isCurrentUserAdmin: Bool {
+        guard let currentUserID, let group else { return false }
+        return group.createdBy == currentUserID
     }
 
     func load() async {
@@ -107,6 +116,17 @@ final class GroupDetailViewModel {
         } catch {
             errorMessage = error.localizedDescription
             return false
+        }
+    }
+
+    func removeMember(membershipID: UUID) async {
+        isRemovingMember = true
+        defer { isRemovingMember = false }
+        do {
+            try await client.removeMember(groupID: groupID, membershipID: membershipID)
+            group = try await client.group(id: groupID)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

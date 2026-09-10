@@ -90,6 +90,7 @@ private struct MainTabView: View {
         case .group(let id):
             GroupDetailScreen(
                 groupID: id,
+                currentUserID: currentUserID,
                 groupClient: environment.groups,
                 expenseClient: environment.expenses,
                 friendshipClient: environment.friendships,

@@ -19,6 +19,8 @@ protocol GroupClient: Sendable {
     func pendingGroupInvitations() async throws -> [GroupInvitation]
     func acceptGroupInvitation(membershipID: UUID) async throws -> GroupDetail
     func rejectGroupInvitation(membershipID: UUID) async throws
+
+    func removeMember(groupID: UUID, membershipID: UUID) async throws
 }
 
 protocol FriendshipClient: Sendable {
@@ -141,6 +143,10 @@ struct LiveGroupClient: GroupClient {
 
     func rejectGroupInvitation(membershipID: UUID) async throws {
         try await api.sendNoContent("POST", path: "groups/invitations/\(membershipID.uuidString)/reject", authorized: true)
+    }
+
+    func removeMember(groupID: UUID, membershipID: UUID) async throws {
+        try await api.sendNoContent("DELETE", path: "groups/\(groupID.uuidString)/members/\(membershipID.uuidString)", authorized: true)
     }
 }
 
