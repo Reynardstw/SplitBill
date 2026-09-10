@@ -38,7 +38,7 @@ final class FriendsViewModel {
     func sendRequest() async -> Bool {
         let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard normalized.contains("@") else {
-            errorMessage = "Masukkan email yang valid."
+            errorMessage = "Enter a valid email."
             return false
         }
         return await mutate {

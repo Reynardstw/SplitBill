@@ -4,6 +4,10 @@ struct CreateExpenseRequest: Content, Sendable {
     let title: String
     let paidByParticipantID: UUID
     let participantIDs: [UUID]?
+    /// Guest baru yang UUID-nya sudah dibuat klien. Row-nya baru lahir saat
+    /// expense benar-benar dibuat, supaya draf yang ditinggal tidak
+    /// meninggalkan participant nganggur.
+    var guests: [NewGuestParticipantRequest]? = nil
     let items: [CreateExpenseItemRequest]
     let discount: CreateDiscountRequest?
     let tax: CreateChargeRequest?
@@ -88,7 +92,8 @@ struct ExpenseSummaryResponse: Content {
 
 struct ExpenseDetailResponse: Content {
     let id: UUID
-    let groupID: UUID
+    /// Nil untuk bill lepas -- bill yang pesertanya rakitan sendiri, bukan satu grup utuh.
+    let groupID: UUID?
     let title: String
     let paidByParticipantID: UUID
     let status: ExpenseStatus
@@ -132,4 +137,37 @@ struct SettlementResponse: Content {
     let amount: Int64
     let status: SettlementStatus
     let financialVersion: Int
+}
+
+
+struct NewGuestParticipantRequest: Content, Sendable {
+    let id: UUID
+    let name: String
+}
+
+struct ResolveParticipantsRequest: Content, Sendable {
+    let friendEmails: [String]
+}
+
+struct ResolvedParticipantResponse: Content, Sendable {
+    let participantID: UUID
+    let userID: UUID?
+    let email: String?
+    let displayName: String
+    let kind: String
+
+    init(participant: Participant) throws {
+        self.participantID = try participant.requireID()
+        if let user = participant.user {
+            self.userID = try user.requireID()
+            self.email = user.email
+            self.displayName = user.displayName
+            self.kind = "user"
+        } else {
+            self.userID = nil
+            self.email = nil
+            self.displayName = participant.guestName ?? "Guest"
+            self.kind = "guest"
+        }
+    }
 }

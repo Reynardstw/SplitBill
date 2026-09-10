@@ -30,11 +30,11 @@ struct HomeScreen: View {
 
     var body: some View {
         recentBillsList
-            .navigationTitle("Hai \(model.displayName)")
+            .navigationTitle("Hi \(model.displayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Tambah bill baru", systemImage: "plus") {
+                    Button("Add new bill", systemImage: "plus") {
                         showsNewBillFlow = true
                     }
                 }
@@ -153,9 +153,9 @@ struct HomeScreen: View {
             Section {
                 if model.bills.filteredBills.isEmpty {
                     ContentUnavailableView(
-                        "Belum ada bill",
+                        "No bills yet",
                         systemImage: "receipt",
-                        description: Text("Bill yang kamu ikuti bakal muncul di sini.")
+                        description: Text("Bills you're part of will show up here.")
                     )
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)

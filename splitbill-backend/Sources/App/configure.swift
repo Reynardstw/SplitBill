@@ -57,6 +57,7 @@ func configure(_ app: Application) async throws {
     app.migrations.add(CreateGuestReportTokens())
     app.migrations.add(AddExpenseParticipantRejection())
     app.migrations.add(AddGroupMemberStatus())
+    app.migrations.add(MakeExpenseGroupOptional())
 
     try routes(app)
 }

@@ -85,7 +85,7 @@ final class AdHocParticipantPickerViewModel {
     func sendFriendRequest(email rawEmail: String) async -> Bool {
         let email = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard email.contains("@") else {
-            pickerErrorMessage = "Masukkan email yang valid."
+            pickerErrorMessage = "Enter a valid email."
             return false
         }
         isSendingFriendRequest = true
@@ -104,7 +104,7 @@ final class AdHocParticipantPickerViewModel {
     func createStandaloneGroup(name rawName: String) async -> Bool {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            pickerErrorMessage = "Masukkan nama grup."
+            pickerErrorMessage = "Enter a group name."
             return false
         }
         isCreatingGroup = true
@@ -129,7 +129,7 @@ final class AdHocParticipantPickerViewModel {
             friendEmails: Set(selectedFriends.map { $0.user.email }),
             guestNames: guestNames
         )
-        let previewNames = selectedGroups.map { "Grup: \($0.name)" }
+        let previewNames = selectedGroups.map { "Group: \($0.name)" }
             + selectedFriends.map(\.user.displayName)
             + guestNames
         return (draft, previewNames)

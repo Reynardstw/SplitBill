@@ -6,13 +6,19 @@ struct RootView: View {
     @Environment(\.appEnvironment) private var environment
 
     var body: some View {
+        @Bindable var appState = appState
         Group {
             switch appState.phase {
             case .launching:
-                ProgressView("Memulihkan sesi…")
+                ProgressView("Restoring session…")
             case .signedOut:
                 AuthenticationScreen(client: environment.auth) { user in
                     appState.didAuthenticate(user)
+                }
+                .alert("Session Expired", isPresented: $appState.didSessionExpire) {
+                    Button("OK") {}
+                } message: {
+                    Text("Your session has expired. Please log in again.")
                 }
             case .signedIn:
                 MainTabView(
@@ -110,7 +116,7 @@ private struct ProfilePlaceholderScreen: View {
 
         List {
             Text(displayName).font(.headline)
-            Button("Keluar", role: .destructive) {
+            Button("Sign Out", role: .destructive) {
                 Task { await onSignOut() }
             }
         }

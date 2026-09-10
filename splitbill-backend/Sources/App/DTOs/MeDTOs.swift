@@ -11,8 +11,8 @@ struct RecentBillsResponse: Content {
 
 struct RecentBillResponse: Content {
     let id: UUID
-    let groupID: UUID
-    let groupName: String
+    let groupID: UUID?
+    let groupName: String?
     let title: String
     let occurredAt: Date
 

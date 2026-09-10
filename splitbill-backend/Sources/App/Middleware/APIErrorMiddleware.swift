@@ -17,7 +17,7 @@ struct APIErrorMiddleware: AsyncMiddleware {
             return try makeResponse(
                 status: .internalServerError,
                 code: "internal_error",
-                message: "Terjadi kesalahan internal."
+                message: "An internal error occurred."
             )
         }
     }

@@ -53,7 +53,8 @@ enum GroupMemberStatus: String, Codable, Sendable {
 
 struct GroupParticipant: Codable, Hashable, Identifiable, Sendable {
     var id: UUID { participantID }
-    let membershipID: UUID
+    /// Nil untuk peserta bill lepas -- mereka tidak punya keanggotaan grup.
+    let membershipID: UUID?
     let participantID: UUID
     let role: GroupMemberRole
     let status: GroupMemberStatus
@@ -120,7 +121,8 @@ struct ExpenseSummary: Codable, Hashable, Identifiable, Sendable {
 
 struct ExpenseDetail: Codable, Identifiable, Sendable {
     let id: UUID
-    let groupID: UUID
+    /// Nil untuk bill lepas -- bill yang pesertanya rakitan sendiri, bukan satu grup utuh.
+    let groupID: UUID?
     let title: String
     let paidByParticipantID: UUID
     let status: ExpenseStatus
@@ -206,8 +208,8 @@ struct RecentBillsSummary: Codable, Sendable {
 
 struct RecentBillSummaryItem: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
-    let groupID: UUID
-    let groupName: String
+    let groupID: UUID?
+    let groupName: String?
     let title: String
     let occurredAt: Date
     let netAmount: Int64
@@ -215,4 +217,29 @@ struct RecentBillSummaryItem: Codable, Hashable, Identifiable, Sendable {
     let payerDisplayName: String
 
     let needsAction: Bool
+}
+
+
+/// Participant hasil terjemahan email teman -- dipakai untuk menyiapkan bill lepas
+/// sebelum layar pembuatan bill dibuka.
+struct ResolvedParticipant: Codable, Hashable, Identifiable, Sendable {
+    let participantID: UUID
+    let userID: UUID?
+    let email: String?
+    let displayName: String
+    let kind: String
+
+    var id: UUID { participantID }
+
+    var asGroupParticipant: GroupParticipant {
+        GroupParticipant(
+            membershipID: nil,
+            participantID: participantID,
+            role: .member,
+            status: .accepted,
+            kind: kind,
+            user: userID.map { User(id: $0, email: email ?? "", displayName: displayName, createdAt: nil) },
+            guestName: userID == nil ? displayName : nil
+        )
+    }
 }

@@ -4,6 +4,8 @@ import SQLKit
 import Vapor
 
 struct SettlementAdjustmentService: Sendable {
+    private let access = ExpenseAccessService()
+
     func markTransferred(adjustmentID: UUID, actorID: UUID, on database: any Database) async throws -> SettlementAdjustment {
         try await mutate(adjustmentID: adjustmentID, actorID: actorID, isConfirmation: false, on: database)
     }
@@ -20,7 +22,7 @@ struct SettlementAdjustmentService: Sendable {
     ) async throws -> SettlementAdjustment {
         try await database.transaction { transaction in
             guard let sql = transaction as? any SQLDatabase else {
-                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database tidak mendukung adjustment lock.")
+                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database does not support adjustment lock.")
             }
             try await sql.raw("SELECT pg_advisory_xact_lock(hashtextextended(\(bind: adjustmentID.uuidString), 3))").run()
             let adjustment = try await SettlementAdjustment.query(on: transaction)
@@ -30,12 +32,7 @@ struct SettlementAdjustmentService: Sendable {
                 .with(\.$toParticipant) { participant in participant.with(\.$user) }
                 .first()
             guard let adjustment,
-                  let actorParticipant = try await Participant.query(on: transaction).filter(\.$user.$id == actorID).first(),
-                  try await GroupMember.query(on: transaction)
-                    .filter(\.$group.$id == adjustment.expense.$group.id)
-                    .filter(\.$participant.$id == actorParticipant.requireID())
-                    .filter(\.$status == GroupMemberStatus.accepted.rawValue)
-                    .first() != nil
+                  try await self.access.canRead(expense: adjustment.expense, actorID: actorID, on: transaction)
             else {
                 throw APIError.unauthorized
             }
@@ -44,10 +41,10 @@ struct SettlementAdjustmentService: Sendable {
             if isConfirmation {
                 if current == .confirmed { return adjustment }
                 guard current == .awaitingConfirmation else {
-                    throw APIError(status: .conflict, code: "transfer_required", message: "Transfer adjustment harus ditandai terlebih dahulu.")
+                    throw APIError(status: .conflict, code: "transfer_required", message: "The adjustment transfer must be marked first.")
                 }
                 guard adjustment.toParticipant.$user.id == actorID || adjustment.toParticipant.user == nil else {
-                    throw APIError(status: .forbidden, code: "adjustment_receiver_required", message: "Hanya penerima yang dapat mengonfirmasi adjustment.")
+                    throw APIError(status: .forbidden, code: "adjustment_receiver_required", message: "Only the receiver can confirm the adjustment.")
                 }
                 adjustment.status = SettlementStatus.confirmed.rawValue
                 adjustment.$confirmedBy.id = actorID
@@ -55,7 +52,7 @@ struct SettlementAdjustmentService: Sendable {
             } else {
                 if current == .awaitingConfirmation || current == .confirmed { return adjustment }
                 guard adjustment.fromParticipant.$user.id == actorID || adjustment.fromParticipant.user == nil else {
-                    throw APIError(status: .forbidden, code: "adjustment_payer_required", message: "Hanya pembayar yang dapat menandai adjustment.")
+                    throw APIError(status: .forbidden, code: "adjustment_payer_required", message: "Only the payer can mark the adjustment.")
                 }
                 adjustment.status = SettlementStatus.awaitingConfirmation.rawValue
                 adjustment.$transferredBy.id = actorID

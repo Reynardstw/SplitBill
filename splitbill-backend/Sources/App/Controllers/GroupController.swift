@@ -155,7 +155,7 @@ struct GroupController: RouteCollection, Sendable {
         let membershipID = try request.parameters.require("membershipID", as: UUID.self)
         let userID = try request.auth.require(User.self).requireID()
         guard let membership = try await service.respondToInvite(membershipID: membershipID, actorID: userID, accept: true, on: request.db) else {
-            throw APIError(status: .notFound, code: "invitation_not_found", message: "Undangan grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "invitation_not_found", message: "Group invitation not found.")
         }
         let groupID = membership.$group.id
         let result = try await service.detail(groupID: groupID, actorID: userID, on: request.db)

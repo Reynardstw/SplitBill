@@ -520,4 +520,124 @@ struct ExpenseFlowIntegrationTests {
             _ = try await service.removeMember(groupID: groupID, membershipID: UUID(), actorID: aliceID, on: app.db)
         }
     }
+
+    @Test("Bill lepas dibuat tanpa grup, hanya pesertanya yang bisa membukanya")
+    func standaloneExpenseFlow() async throws {
+        let app = try await Application.make(.testing)
+        defer { Task { try await app.asyncShutdown() } }
+        try await configure(app)
+        try await app.autoMigrate()
+
+        let suffix = UUID().uuidString.lowercased()
+        let alice = User(email: "solo-alice-\(suffix)@test.local", displayName: "Alice", passwordHash: "unused")
+        let bob = User(email: "solo-bob-\(suffix)@test.local", displayName: "Bob", passwordHash: "unused")
+        let carol = User(email: "solo-carol-\(suffix)@test.local", displayName: "Carol", passwordHash: "unused")
+        try await alice.save(on: app.db)
+        try await bob.save(on: app.db)
+        try await carol.save(on: app.db)
+        let aliceID = try alice.requireID()
+        let bobID = try bob.requireID()
+        let carolID = try carol.requireID()
+
+        let aliceParticipant = Participant(userID: aliceID, createdBy: aliceID)
+        let bobParticipant = Participant(userID: bobID, createdBy: bobID)
+        let carolParticipant = Participant(userID: carolID, createdBy: carolID)
+        try await aliceParticipant.save(on: app.db)
+        try await bobParticipant.save(on: app.db)
+        try await carolParticipant.save(on: app.db)
+        let aliceParticipantID = try aliceParticipant.requireID()
+        let bobParticipantID = try bobParticipant.requireID()
+        let carolParticipantID = try carolParticipant.requireID()
+
+        // Alice berteman dengan Bob, tapi tidak dengan Carol.
+        let friendshipService = FriendshipService()
+        try await Friendship(
+            requesterID: aliceID,
+            addresseeID: bobID,
+            pairKey: friendshipService.pairKey(aliceID, bobID),
+            status: .accepted
+        ).save(on: app.db)
+
+        // UUID guest dibuat di sisi klien; barisnya baru lahir saat expense disimpan.
+        let guestID = UUID()
+        #expect(try await Participant.find(guestID, on: app.db) == nil)
+
+        let creation = ExpenseCreationService()
+        let expense = try await creation.create(
+            groupID: nil,
+            input: .init(
+                title: "Bill lepas",
+                paidByParticipantID: aliceParticipantID,
+                participantIDs: [aliceParticipantID, bobParticipantID, guestID],
+                guests: [.init(id: guestID, name: "Tamu Mampir")],
+                items: [.init(name: "Nasi goreng", quantity: 1, totalPrice: 30_000)],
+                discount: nil,
+                tax: nil,
+                service: nil,
+                declaredTotal: 30_000,
+                occurredAt: .init(),
+                idempotencyKey: "standalone-\(suffix)"
+            ),
+            actorID: aliceID,
+            on: app.db
+        )
+        let expenseID = try expense.requireID()
+
+        #expect(expense.$group.id == nil, "bill lepas tidak boleh menempel pada grup mana pun")
+        let createdGuest = try await Participant.find(guestID, on: app.db)
+        #expect(createdGuest?.guestName == "Tamu Mampir", "guest harus dibuat dengan UUID kiriman klien")
+
+        let reader = ExpenseReadService()
+        let aliceView = try await reader.detail(expenseID: expenseID, actorID: aliceID, on: app.db)
+        #expect(aliceView.groupID == nil)
+        #expect(aliceView.participants.count == 3)
+        _ = try await reader.detail(expenseID: expenseID, actorID: bobID, on: app.db)
+
+        // Carol bukan peserta dan tidak punya grup penampung, jadi tidak boleh melihat.
+        await #expect(throws: (any Error).self) {
+            _ = try await reader.detail(expenseID: expenseID, actorID: carolID, on: app.db)
+        }
+
+        // Bill lepas butuh minimal dua peserta.
+        await #expect(throws: (any Error).self) {
+            _ = try await creation.create(
+                groupID: nil,
+                input: .init(
+                    title: "Sendirian",
+                    paidByParticipantID: aliceParticipantID,
+                    participantIDs: [aliceParticipantID],
+                    items: [.init(name: "Kopi", quantity: 1, totalPrice: 10_000)],
+                    discount: nil,
+                    tax: nil,
+                    service: nil,
+                    declaredTotal: 10_000,
+                    occurredAt: .init(),
+                    idempotencyKey: "standalone-solo-\(suffix)"
+                ),
+                actorID: aliceID,
+                on: app.db
+            )
+        }
+
+        // Menyeret orang yang bukan teman harus ditolak.
+        await #expect(throws: (any Error).self) {
+            _ = try await creation.create(
+                groupID: nil,
+                input: .init(
+                    title: "Orang asing",
+                    paidByParticipantID: aliceParticipantID,
+                    participantIDs: [aliceParticipantID, carolParticipantID],
+                    items: [.init(name: "Teh", quantity: 1, totalPrice: 5_000)],
+                    discount: nil,
+                    tax: nil,
+                    service: nil,
+                    declaredTotal: 5_000,
+                    occurredAt: .init(),
+                    idempotencyKey: "standalone-stranger-\(suffix)"
+                ),
+                actorID: aliceID,
+                on: app.db
+            )
+        }
+    }
 }

@@ -73,10 +73,12 @@ private actor ExpenseClientSpy: ExpenseClient {
 
     func numberOfCreates() -> Int { createCount }
 
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail {
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail {
         createCount += 1
         throw APIError.invalidResponse
     }
+
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant] { [] }
 
     func expenses(groupID: UUID) async throws -> [ExpenseSummary] { [] }
     func expense(id: UUID) async throws -> ExpenseDetail { throw APIError.invalidResponse }

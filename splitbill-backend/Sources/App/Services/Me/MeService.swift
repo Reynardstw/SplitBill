@@ -15,17 +15,33 @@ struct MeService: Sendable {
         }
         let myParticipantID = try myParticipant.requireID()
 
-        let groupIDs = try await GroupMember.query(on: database)
+        // Feed menggabungkan dua sumber sejak grup menjadi opsional:
+        // bill dari grup yang saya ikuti, dan bill lepas yang saya ikut patungan
+        // di dalamnya.
+        let groupIDs: [UUID?] = try await GroupMember.query(on: database)
             .filter(\.$participant.$id == myParticipantID)
             .filter(\.$status == GroupMemberStatus.accepted.rawValue)
             .all()
             .map { $0.$group.id }
-        guard !groupIDs.isEmpty else {
+
+        let joinedExpenseIDs = try await ExpenseParticipant.query(on: database)
+            .filter(\.$participant.$id == myParticipantID)
+            .all()
+            .map { $0.$expense.id }
+
+        guard !groupIDs.isEmpty || !joinedExpenseIDs.isEmpty else {
             return .init(youAreOwedTotal: 0, youOweTotal: 0, bills: [])
         }
 
         let expenses = try await Expense.query(on: database)
-            .filter(\.$group.$id ~~ groupIDs)
+            .group(.or) { or in
+                if !groupIDs.isEmpty {
+                    or.filter(\.$group.$id ~~ groupIDs)
+                }
+                if !joinedExpenseIDs.isEmpty {
+                    or.filter(\.$id ~~ joinedExpenseIDs)
+                }
+            }
             .with(\.$group)
             .sort(\.$occurredAt, .descending)
             .limit(recentBillsLimit)
@@ -104,7 +120,7 @@ struct MeService: Sendable {
             return .init(
                 id: expenseID,
                 groupID: expense.$group.id,
-                groupName: expense.group.name,
+                groupName: expense.group?.name,
                 title: expense.title,
                 occurredAt: expense.occurredAt,
                 netAmount: net,

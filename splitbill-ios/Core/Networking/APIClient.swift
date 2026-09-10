@@ -1,5 +1,9 @@
 import Foundation
 
+extension Notification.Name {
+    static let apiClientSessionExpired = Notification.Name("APIClientSessionExpired")
+}
+
 actor APIClient {
     private let baseURL: URL
     private let session: URLSession
@@ -85,7 +89,8 @@ actor APIClient {
 
     private func validCredentials() async throws -> AuthCredentials {
         guard let credentials = try await tokenStore.load(), credentials.refreshTokenExpiresAt > Date() else {
-            throw APIError(statusCode: 401, code: "session_expired", message: "Sesi telah berakhir.")
+            notifySessionExpired()
+            throw APIError(statusCode: 401, code: "session_expired", message: "Session expired.")
         }
         if credentials.accessTokenExpiresAt > Date().addingTimeInterval(30) {
             return credentials
@@ -96,7 +101,8 @@ actor APIClient {
     private func refresh(using credentials: AuthCredentials?) async throws -> AuthCredentials {
         guard let credentials, credentials.refreshTokenExpiresAt > Date() else {
             try await tokenStore.clear()
-            throw APIError(statusCode: 401, code: "session_expired", message: "Sesi telah berakhir.")
+            notifySessionExpired()
+            throw APIError(statusCode: 401, code: "session_expired", message: "Session expired.")
         }
         do {
             let response: AuthResponse = try await perform(
@@ -110,8 +116,13 @@ actor APIClient {
             return refreshed
         } catch {
             try await tokenStore.clear()
+            notifySessionExpired()
             throw error
         }
+    }
+
+    private func notifySessionExpired() {
+        NotificationCenter.default.post(name: .apiClientSessionExpired, object: nil)
     }
 
     private func perform<Response: Decodable & Sendable, Body: Encodable & Sendable>(
@@ -154,7 +165,7 @@ actor APIClient {
             if let envelope = try? decoder.decode(APIErrorEnvelope.self, from: data) {
                 throw APIError(statusCode: http.statusCode, code: envelope.error.code, message: envelope.error.message)
             }
-            throw APIError(statusCode: http.statusCode, code: "request_failed", message: "Permintaan gagal.")
+            throw APIError(statusCode: http.statusCode, code: "request_failed", message: "Request failed.")
         }
         return data
     }

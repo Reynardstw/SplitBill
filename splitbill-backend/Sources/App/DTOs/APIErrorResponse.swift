@@ -17,24 +17,24 @@ struct APIError: Error, Sendable {
     static let invalidCredentials = APIError(
         status: .unauthorized,
         code: "invalid_credentials",
-        message: "Email atau password salah."
+        message: "Incorrect email or password."
     )
 
     static let unauthorized = APIError(
         status: .unauthorized,
         code: "unauthorized",
-        message: "Autentikasi diperlukan."
+        message: "Authentication required."
     )
 
     static let invalidRefreshToken = APIError(
         status: .unauthorized,
         code: "invalid_refresh_token",
-        message: "Refresh token tidak valid atau sudah kedaluwarsa."
+        message: "Refresh token is invalid or has expired."
     )
 
     static let rateLimited = APIError(
         status: .tooManyRequests,
         code: "rate_limited",
-        message: "Terlalu banyak percobaan. Coba lagi nanti."
+        message: "Too many attempts. Try again later."
     )
 }

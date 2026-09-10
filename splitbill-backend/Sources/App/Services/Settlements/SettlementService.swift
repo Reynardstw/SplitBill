@@ -4,6 +4,8 @@ import SQLKit
 import Vapor
 
 struct SettlementService: Sendable {
+    private let access = ExpenseAccessService()
+
     func markTransferred(settlementID: UUID, actorID: UUID, on database: any Database) async throws -> Settlement {
         try await mutate(settlementID: settlementID, actorID: actorID, action: .transfer, on: database)
     }
@@ -25,7 +27,7 @@ struct SettlementService: Sendable {
     ) async throws -> Settlement {
         try await database.transaction { transaction in
             guard let sql = transaction as? any SQLDatabase else {
-                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database tidak mendukung settlement lock.")
+                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database does not support settlement lock.")
             }
             try await sql.raw("SELECT pg_advisory_xact_lock(hashtextextended(\(bind: settlementID.uuidString), 2))").run()
 
@@ -36,17 +38,9 @@ struct SettlementService: Sendable {
                 .with(\.$toParticipant) { participant in participant.with(\.$user) }
                 .first()
             guard let settlement else {
-                throw APIError(status: .notFound, code: "settlement_not_found", message: "Settlement tidak ditemukan.")
+                throw APIError(status: .notFound, code: "settlement_not_found", message: "Settlement not found.")
             }
-            guard let actorParticipant = try await Participant.query(on: transaction)
-                .filter(\.$user.$id == actorID)
-                .first(),
-                  try await GroupMember.query(on: transaction)
-                .filter(\.$group.$id == settlement.expense.$group.id)
-                .filter(\.$participant.$id == actorParticipant.requireID())
-                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
-                .first() != nil
-            else {
+            guard try await self.access.canRead(expense: settlement.expense, actorID: actorID, on: transaction) else {
                 throw APIError.unauthorized
             }
 
@@ -57,7 +51,7 @@ struct SettlementService: Sendable {
                 let payerIsActor = settlement.fromParticipant.$user.id == actorID
                 let payerIsGuest = settlement.fromParticipant.user == nil
                 guard payerIsActor || payerIsGuest else {
-                    throw APIError(status: .forbidden, code: "settlement_payer_required", message: "Hanya pembayar yang dapat menandai transfer.")
+                    throw APIError(status: .forbidden, code: "settlement_payer_required", message: "Only the payer can mark the transfer.")
                 }
                 settlement.status = SettlementStatus.awaitingConfirmation.rawValue
                 settlement.$transferredBy.id = actorID
@@ -65,12 +59,12 @@ struct SettlementService: Sendable {
             case .confirm:
                 if current == .confirmed { return settlement }
                 guard current == .awaitingConfirmation else {
-                    throw APIError(status: .conflict, code: "transfer_required", message: "Transfer harus ditandai terlebih dahulu.")
+                    throw APIError(status: .conflict, code: "transfer_required", message: "The transfer must be marked first.")
                 }
                 let receiverIsActor = settlement.toParticipant.$user.id == actorID
                 let receiverIsGuest = settlement.toParticipant.user == nil
                 guard receiverIsActor || receiverIsGuest else {
-                    throw APIError(status: .forbidden, code: "settlement_receiver_required", message: "Hanya penerima yang dapat mengonfirmasi.")
+                    throw APIError(status: .forbidden, code: "settlement_receiver_required", message: "Only the receiver can confirm.")
                 }
                 settlement.status = SettlementStatus.confirmed.rawValue
                 settlement.$confirmedBy.id = actorID

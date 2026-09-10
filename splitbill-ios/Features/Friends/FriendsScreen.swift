@@ -14,7 +14,7 @@ struct FriendsScreen: View {
             .navigationTitle("Friend")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Tambah Friend", systemImage: "plus") {
+                    Button("Add Friend", systemImage: "plus") {
                         showsRequest = true
                     }
                 }
@@ -33,7 +33,7 @@ struct FriendsScreen: View {
                     ForEach(model.incomingRequests) { friendship in
                         incomingRequestRow(friendship)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button("Hapus", systemImage: "trash", role: .destructive) {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
                                     Task { await model.remove(friendship) }
                                 }
                             }
@@ -44,7 +44,7 @@ struct FriendsScreen: View {
                 ForEach(model.acceptedFriendships) { friendship in
                     friendRow(friendship)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button("Hapus", systemImage: "trash", role: .destructive) {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
                                 Task { await model.remove(friendship) }
                             }
                         }
@@ -54,7 +54,7 @@ struct FriendsScreen: View {
         .overlay {
             if model.isLoading { ProgressView() }
             if !model.isLoading && model.friendships.isEmpty {
-                ContentUnavailableView("Belum ada friend", systemImage: "person.2", description: Text("Kirim request berdasarkan email."))
+                ContentUnavailableView("No friends yet", systemImage: "person.2", description: Text("Send a request using their email."))
             }
         }
         .scrollContentBackground(.hidden)
@@ -62,10 +62,7 @@ struct FriendsScreen: View {
     }
 
     private func friendRow(_ friendship: Friendship) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(friendship.user.displayName).font(.headline)
-            Text(friendship.user.email).font(.caption).foregroundStyle(.secondary)
-        }
+        Text(friendship.user.displayName).font(.headline)
     }
 
     private func incomingRequestRow(_ friendship: Friendship) -> some View {
@@ -76,21 +73,25 @@ struct FriendsScreen: View {
             }
             Spacer()
             Button {
-                Task { await model.accept(friendship) }
+                Task { await model.reject(friendship) }
             } label: {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.green)
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.red)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.isMutating)
 
             Button {
-                Task { await model.reject(friendship) }
+                Task { await model.accept(friendship) }
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.red)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.green)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.isMutating)
@@ -107,11 +108,11 @@ struct FriendsScreen: View {
                     .autocorrectionDisabled()
                 if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Tambah Friend")
+            .navigationTitle("Add Friend")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Batal") { showsRequest = false } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showsRequest = false } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Kirim") { Task { if await model.sendRequest() { showsRequest = false } } }
+                    Button("Send") { Task { if await model.sendRequest() { showsRequest = false } } }
                         .disabled(model.isMutating)
                 }
             }

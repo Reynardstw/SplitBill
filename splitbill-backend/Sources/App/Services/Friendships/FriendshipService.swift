@@ -6,11 +6,11 @@ struct FriendshipService: Sendable {
     func sendRequest(from requesterID: UUID, toEmail rawEmail: String, on database: any Database) async throws -> Friendship {
         let email = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let addressee = try await User.query(on: database).filter(\.$email == email).first() else {
-            throw APIError(status: .notFound, code: "user_not_found", message: "User tidak ditemukan.")
+            throw APIError(status: .notFound, code: "user_not_found", message: "User not found.")
         }
         let addresseeID = try addressee.requireID()
         guard requesterID != addresseeID else {
-            throw APIError(status: .badRequest, code: "cannot_friend_self", message: "Tidak dapat menambahkan diri sendiri.")
+            throw APIError(status: .badRequest, code: "cannot_friend_self", message: "You cannot add yourself.")
         }
 
         let key = pairKey(requesterID, addresseeID)
@@ -23,9 +23,9 @@ struct FriendshipService: Sendable {
                 try await existing.update(on: database)
                 return existing
             case .blocked:
-                throw APIError(status: .forbidden, code: "friendship_blocked", message: "Friendship ini diblokir.")
+                throw APIError(status: .forbidden, code: "friendship_blocked", message: "This friendship is blocked.")
             case .pending, .accepted, .none:
-                throw APIError(status: .conflict, code: "friendship_exists", message: "Friendship atau request sudah ada.")
+                throw APIError(status: .conflict, code: "friendship_exists", message: "A friendship or request already exists.")
             }
         }
 
@@ -34,7 +34,7 @@ struct FriendshipService: Sendable {
             try await friendship.save(on: database)
             return friendship
         } catch let error as any DatabaseError where error.isConstraintFailure {
-            throw APIError(status: .conflict, code: "friendship_exists", message: "Friendship atau request sudah ada.")
+            throw APIError(status: .conflict, code: "friendship_exists", message: "A friendship or request already exists.")
         }
     }
 
@@ -45,21 +45,21 @@ struct FriendshipService: Sendable {
         on database: any Database
     ) async throws -> Friendship {
         guard let friendship = try await Friendship.find(friendshipID, on: database) else {
-            throw APIError(status: .notFound, code: "friendship_not_found", message: "Friendship tidak ditemukan.")
+            throw APIError(status: .notFound, code: "friendship_not_found", message: "Friendship not found.")
         }
         let current = FriendshipStatus(rawValue: friendship.status)
 
         switch target {
         case .accepted, .rejected:
             guard friendship.$addressee.id == actorID, current == .pending else {
-                throw APIError(status: .conflict, code: "invalid_friendship_transition", message: "Status friendship tidak dapat diubah demikian.")
+                throw APIError(status: .conflict, code: "invalid_friendship_transition", message: "Friendship status cannot be changed that way.")
             }
         case .blocked:
             guard friendship.$requester.id == actorID || friendship.$addressee.id == actorID else {
                 throw APIError.unauthorized
             }
         case .pending:
-            throw APIError(status: .badRequest, code: "invalid_friendship_transition", message: "Gunakan endpoint request untuk membuat request baru.")
+            throw APIError(status: .badRequest, code: "invalid_friendship_transition", message: "Use the request endpoint to create a new request.")
         }
 
         friendship.status = target.rawValue
@@ -69,7 +69,7 @@ struct FriendshipService: Sendable {
 
     func remove(friendshipID: UUID, actorID: UUID, on database: any Database) async throws {
         guard let friendship = try await Friendship.find(friendshipID, on: database) else {
-            throw APIError(status: .notFound, code: "friendship_not_found", message: "Friendship tidak ditemukan.")
+            throw APIError(status: .notFound, code: "friendship_not_found", message: "Friendship not found.")
         }
         guard friendship.$requester.id == actorID || friendship.$addressee.id == actorID else {
             throw APIError.unauthorized

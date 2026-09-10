@@ -84,16 +84,16 @@ struct GroupPickerSheet: View {
                 }
                 if !model.isLoadingGroups && model.groupsForPicker.isEmpty {
                     ContentUnavailableView(
-                        "Belum ada grup",
+                        "No groups yet",
                         systemImage: "person.3",
-                        description: Text("Buat grup dulu di tab Groups sebelum menambah bill.")
+                        description: Text("Create a group in the Groups tab before adding a bill.")
                     )
                 }
             }
-            .navigationTitle("Pilih Grup")
+            .navigationTitle("Choose Group")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") {
+                    Button("Cancel") {
                         if let onCancel { onCancel() } else { dismiss() }
                     }
                 }

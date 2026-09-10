@@ -133,7 +133,8 @@ private final class StubGroupClient: GroupClient, @unchecked Sendable {
 }
 
 private struct StubExpenseClient: ExpenseClient {
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail { throw APIError.invalidResponse }
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail { throw APIError.invalidResponse }
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant] { [] }
     func expenses(groupID: UUID) async throws -> [ExpenseSummary] { [] }
     func expense(id: UUID) async throws -> ExpenseDetail { throw APIError.invalidResponse }
     func claim(itemID: UUID, participantID: UUID) async throws -> ExpenseMutationResponse { throw APIError.invalidResponse }

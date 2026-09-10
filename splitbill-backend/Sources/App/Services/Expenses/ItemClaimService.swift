@@ -16,7 +16,7 @@ struct ItemClaimService: Sendable {
                   let expense = try await Expense.find(item.$expense.id, on: transaction),
                   ExpenseStatus(rawValue: expense.status) == .pendingClaims
             else {
-                throw APIError(status: .conflict, code: "expense_not_claimable", message: "Expense tidak dapat diklaim.")
+                throw APIError(status: .conflict, code: "expense_not_claimable", message: "Expense cannot be claimed.")
             }
             let expenseID = try expense.requireID()
 
@@ -33,7 +33,7 @@ struct ItemClaimService: Sendable {
                 .first(),
                   targetExists
             else {
-                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant tidak termasuk dalam expense.")
+                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant is not part of this expense.")
             }
 
             let isSelfClaim = participantID == (try actorParticipant.requireID())
@@ -74,14 +74,14 @@ struct ItemClaimService: Sendable {
                 .first(),
                   try actorParticipant.requireID() == participantID
             else {
-                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Hanya participant yang bersangkutan yang bisa merespons assignment ini.")
+                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Only the participant themself can respond to this assignment.")
             }
             guard let row = try await ExpenseParticipant.query(on: transaction)
                 .filter(\.$expense.$id == expenseID)
                 .filter(\.$participant.$id == participantID)
                 .first()
             else {
-                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant tidak termasuk dalam expense.")
+                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant is not part of this expense.")
             }
             switch decision {
             case .accept:
@@ -106,7 +106,7 @@ struct ItemClaimService: Sendable {
                 .filter(\.$participant.$id == actorParticipant.requireID())
                 .first()
             else {
-                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant tidak termasuk dalam expense.")
+                throw APIError(status: .forbidden, code: "expense_participant_required", message: "Participant is not part of this expense.")
             }
             row.hasActed = true
             row.actedAt = Date()

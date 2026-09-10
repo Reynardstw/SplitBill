@@ -3,6 +3,8 @@ import Foundation
 import Vapor
 
 struct ExpenseReadService: Sendable {
+    private let access = ExpenseAccessService()
+
     func list(
         groupID: UUID,
         actorID: UUID,
@@ -16,7 +18,7 @@ struct ExpenseReadService: Sendable {
                 .filter(\.$status == GroupMemberStatus.accepted.rawValue)
                 .first() != nil
         else {
-            throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "group_not_found", message: "Group not found.")
         }
         let page = try await Expense.query(on: database)
             .filter(\.$group.$id == groupID)
@@ -36,16 +38,10 @@ struct ExpenseReadService: Sendable {
     }
 
     func detail(expenseID: UUID, actorID: UUID, on database: any Database) async throws -> ExpenseDetailResponse {
-        guard let expense = try await Expense.find(expenseID, on: database),
-              let actorParticipant = try await Participant.query(on: database).filter(\.$user.$id == actorID).first(),
-              try await GroupMember.query(on: database)
-                .filter(\.$group.$id == expense.$group.id)
-                .filter(\.$participant.$id == actorParticipant.requireID())
-                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
-                .first() != nil
-        else {
-            throw APIError(status: .notFound, code: "expense_not_found", message: "Expense tidak ditemukan.")
+        guard let expense = try await Expense.find(expenseID, on: database) else {
+            throw APIError(status: .notFound, code: "expense_not_found", message: "Expense not found.")
         }
+        try await access.assertCanRead(expense: expense, actorID: actorID, on: database)
 
         let participants = try await ExpenseParticipant.query(on: database)
             .filter(\.$expense.$id == expenseID)
@@ -92,7 +88,7 @@ struct ExpenseReadService: Sendable {
             financialVersion: expense.financialVersion,
             participants: try participants.map {
                 guard let participant = participantByID[$0.$participant.id] else {
-                    throw APIError(status: .internalServerError, code: "participant_missing", message: "Data participant tidak konsisten.")
+                    throw APIError(status: .internalServerError, code: "participant_missing", message: "Inconsistent participant data.")
                 }
                 let user = participant.$user.value ?? nil
                 return .init(

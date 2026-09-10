@@ -10,7 +10,7 @@ struct APIError: LocalizedError, Sendable, Equatable {
     static let invalidResponse = APIError(
         statusCode: nil,
         code: "invalid_response",
-        message: "Respons server tidak valid."
+        message: "Invalid server response."
     )
 }
 

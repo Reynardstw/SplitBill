@@ -9,7 +9,8 @@ struct RecentBillItem: Identifiable, Hashable, Sendable {
     }
 
     let id: UUID
-    let groupID: UUID
+    /// Nil untuk bill lepas -- bill yang tidak menempel pada grup mana pun.
+    let groupID: UUID?
     let title: String
     let occurredAt: Date
 
@@ -81,7 +82,7 @@ final class RecentBillsViewModel {
                     netAmount: bill.netAmount,
                     badge: bill.isSettled ? .paid : .unpaid,
                     avatarInitials: initials(from: bill.payerDisplayName),
-                    avatarColorHex: avatarColorHex(for: bill.groupID),
+                    avatarColorHex: avatarColorHex(for: bill.groupID ?? bill.id),
                     needsAction: bill.needsAction
                 )
             }

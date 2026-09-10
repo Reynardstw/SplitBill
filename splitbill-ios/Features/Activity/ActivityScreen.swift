@@ -54,9 +54,9 @@ struct ActivityScreen: View {
             Section {
                 if model.filteredBills.isEmpty {
                     ContentUnavailableView(
-                        "Belum ada bill",
+                        "No bills yet",
                         systemImage: "receipt",
-                        description: Text("Bill yang kamu ikuti bakal muncul di sini.")
+                        description: Text("Bills you're part of will show up here.")
                     )
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)

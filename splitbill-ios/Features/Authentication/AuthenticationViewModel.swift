@@ -5,8 +5,8 @@ import Observation
 @Observable
 final class AuthenticationViewModel {
     enum Mode: String, CaseIterable {
-        case login = "Masuk"
-        case register = "Daftar"
+        case login = "Log In"
+        case register = "Sign Up"
     }
 
     var mode: Mode = .login

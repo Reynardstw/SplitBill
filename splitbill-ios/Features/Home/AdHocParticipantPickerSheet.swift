@@ -3,6 +3,7 @@ import SwiftUI
 struct AdHocParticipantPickerSheet: View {
     let model: AdHocParticipantPickerViewModel
     let onDone: @MainActor (AdHocParticipantDraft, [String]) -> Void
+    var onCancel: (@MainActor () -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var newGuestName = ""
     @State private var newFriendEmail = ""
@@ -19,11 +20,11 @@ struct AdHocParticipantPickerSheet: View {
                     }
                 }
 
-                Section("Grup") {
+                Section("Groups") {
                     if model.isLoadingGroups && model.groupsForPicker.isEmpty {
                         ProgressView()
                     } else if model.groupsForPicker.isEmpty {
-                        Text("Belum ada grup.")
+                        Text("No groups yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -43,7 +44,7 @@ struct AdHocParticipantPickerSheet: View {
                     Button {
                         showsAddGroup = true
                     } label: {
-                        Label("Buat grup baru", systemImage: "person.3.sequence")
+                        Label("Create new group", systemImage: "person.3.sequence")
                     }
                 }
 
@@ -51,7 +52,7 @@ struct AdHocParticipantPickerSheet: View {
                     if model.isLoadingFriends && model.acceptedFriendships.isEmpty {
                         ProgressView()
                     } else if model.acceptedFriendships.isEmpty {
-                        Text("Belum ada friend.")
+                        Text("No friends yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -71,7 +72,7 @@ struct AdHocParticipantPickerSheet: View {
                     Button {
                         showsAddFriend = true
                     } label: {
-                        Label("Kirim friend request", systemImage: "person.badge.plus")
+                        Label("Send friend request", systemImage: "person.badge.plus")
                     }
                 }
 
@@ -81,9 +82,9 @@ struct AdHocParticipantPickerSheet: View {
                     }
                     .onDelete(perform: model.removeGuest)
                     HStack {
-                        TextField("Nama guest", text: $newGuestName)
+                        TextField("Guest name", text: $newGuestName)
                             .onSubmit(addGuest)
-                        Button("Tambah") { addGuest() }
+                        Button("Add") { addGuest() }
                             .disabled(newGuestName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -91,13 +92,17 @@ struct AdHocParticipantPickerSheet: View {
             .navigationTitle("Add Participant")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { dismiss() }
+                    Button("Cancel") {
+                        if let onCancel { onCancel() } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Selesai") {
+                    Button("Done") {
+                        // Penutupan diserahkan ke pemanggil: layar ini dipakai
+                        // sebagai isi sheet paling luar, jadi menutup sendiri
+                        // akan membatalkan seluruh alur.
                         let (draft, previewNames) = model.buildDraft()
                         onDone(draft, previewNames)
-                        dismiss()
                     }
                     .disabled(!model.hasSelection)
                 }
@@ -121,13 +126,13 @@ struct AdHocParticipantPickerSheet: View {
                     .autocorrectionDisabled()
                 if let error = model.pickerErrorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Kirim Friend Request")
+            .navigationTitle("Send Friend Request")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { showsAddFriend = false }
+                    Button("Cancel") { showsAddFriend = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Kirim") {
+                    Button("Send") {
                         Task {
                             if await model.sendFriendRequest(email: newFriendEmail) {
                                 newFriendEmail = ""
@@ -145,16 +150,16 @@ struct AdHocParticipantPickerSheet: View {
     private var addGroupSheet: some View {
         NavigationStack {
             Form {
-                TextField("Nama grup", text: $newGroupName)
+                TextField("Group name", text: $newGroupName)
                 if let error = model.pickerErrorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Buat Grup Baru")
+            .navigationTitle("Create New Group")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { showsAddGroup = false }
+                    Button("Cancel") { showsAddGroup = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Buat") {
+                    Button("Create") {
                         Task {
                             if await model.createStandaloneGroup(name: newGroupName) {
                                 newGroupName = ""

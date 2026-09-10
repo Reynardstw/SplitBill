@@ -19,10 +19,10 @@ struct AuthService: Sendable {
         let email = normalize(email: input.email)
         let displayName = input.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.contains("@"), displayName.count >= 2, input.password.count >= 10 else {
-            throw APIError(status: .badRequest, code: "invalid_registration", message: "Data registrasi tidak valid.")
+            throw APIError(status: .badRequest, code: "invalid_registration", message: "Invalid registration data.")
         }
         guard try await User.query(on: request.db).filter(\.$email == email).first() == nil else {
-            throw APIError(status: .conflict, code: "email_in_use", message: "Email sudah digunakan.")
+            throw APIError(status: .conflict, code: "email_in_use", message: "Email is already in use.")
         }
 
         let passwordHash = try await request.password.async.hash(input.password).get()
@@ -50,7 +50,7 @@ struct AuthService: Sendable {
         let now = Date()
         let rotation = try await request.db.transaction { database -> RefreshRotationResult in
             guard let sql = database as? any SQLDatabase else {
-                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database tidak mendukung token rotation.")
+                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database does not support token rotation.")
             }
             try await sql.raw("SELECT pg_advisory_xact_lock(hashtextextended(\(bind: tokenHash), 0))").run()
 

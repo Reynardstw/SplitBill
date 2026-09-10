@@ -12,7 +12,7 @@ struct FinalExpenseEditService: Sendable {
     ) async throws -> Expense {
         try await database.transaction { transaction in
             guard let sql = transaction as? any SQLDatabase else {
-                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database tidak mendukung expense edit lock.")
+                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database does not support expense edit lock.")
             }
             try await sql.raw("SELECT pg_advisory_xact_lock(hashtextextended(\(bind: expenseID.uuidString), 1))").run()
             guard let expense = try await Expense.query(on: transaction)
@@ -20,9 +20,9 @@ struct FinalExpenseEditService: Sendable {
                 .with(\.$group)
                 .first(),
                   ExpenseStatus(rawValue: expense.status) == .final,
-                  expense.$creator.id == actorID || expense.group.$creator.id == actorID
+                  expense.$creator.id == actorID || expense.group?.$creator.id == actorID
             else {
-                throw APIError(status: .forbidden, code: "expense_edit_not_allowed", message: "Expense final hanya dapat diedit creator expense atau admin grup.")
+                throw APIError(status: .forbidden, code: "expense_edit_not_allowed", message: "Only the expense creator or a group admin can edit a finalized expense.")
             }
 
             let normalizedItems = input.items.map {
@@ -42,10 +42,20 @@ struct FinalExpenseEditService: Sendable {
             }
             try validate(input)
 
-            let groupParticipantIDs = Set(try await GroupMember.query(on: transaction)
-                .filter(\.$group.$id == expense.$group.id)
-                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
-                .all(\.$participant.$id))
+            // Bill lepas tidak punya daftar anggota grup sebagai acuan, jadi
+            // peserta yang boleh dipakai saat edit dibatasi pada peserta bill
+            // itu sendiri -- menambah orang baru harus lewat alur pembuatan.
+            let groupParticipantIDs: Set<UUID>
+            if let groupID = expense.$group.id {
+                groupParticipantIDs = Set(try await GroupMember.query(on: transaction)
+                    .filter(\.$group.$id == groupID)
+                    .filter(\.$status == GroupMemberStatus.accepted.rawValue)
+                    .all(\.$participant.$id))
+            } else {
+                groupParticipantIDs = Set(try await ExpenseParticipant.query(on: transaction)
+                    .filter(\.$expense.$id == expenseID)
+                    .all(\.$participant.$id))
+            }
             let participantIDs = Set(input.participantIDs)
             guard participantIDs.count == input.participantIDs.count,
                   participantIDs.isSubset(of: groupParticipantIDs),
@@ -56,7 +66,7 @@ struct FinalExpenseEditService: Sendable {
                       Set($0.claimantIDs).isSubset(of: participantIDs)
                   })
             else {
-                throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Participant atau claimant hasil edit tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Invalid participants or claimants in the edit.")
             }
 
             let generatedItemIDs = input.items.map { _ in UUID() }
@@ -217,7 +227,7 @@ struct FinalExpenseEditService: Sendable {
               input.items.count <= 200,
               input.items.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.quantity > 0 && $0.totalPrice >= 0 })
         else {
-            throw APIError(status: .badRequest, code: "invalid_expense_edit", message: "Data edit expense tidak valid.")
+            throw APIError(status: .badRequest, code: "invalid_expense_edit", message: "Invalid expense edit data.")
         }
     }
 
@@ -231,7 +241,7 @@ struct FinalExpenseEditService: Sendable {
             guard !positions.isEmpty,
                   Set(positions).count == positions.count,
                   positions.allSatisfy({ itemIDs.indices.contains($0) }) else {
-                throw APIError(status: .badRequest, code: "invalid_discount_items", message: "Item diskon tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_discount_items", message: "Invalid discount items.")
             }
             return .itemSpecific(amount: amount, itemIDs: Set(positions.map { itemIDs[$0] }))
         case .manual:
@@ -241,7 +251,7 @@ struct FinalExpenseEditService: Sendable {
                   allocations.allSatisfy({ $0.amount >= 0 }),
                   try MoneyAllocator.checkedSum(allocations.map(\.amount)) == amount
             else {
-                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Alokasi diskon manual tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Invalid manual discount allocation.")
             }
             return .manual(
                 amount: amount,
@@ -257,7 +267,7 @@ struct FinalExpenseEditService: Sendable {
         balances: inout [UUID: Int64]
     ) throws {
         guard balances[from] != nil, balances[to] != nil else {
-            throw APIError(status: .unprocessableEntity, code: "confirmed_participant_removed", message: "Participant dengan settlement confirmed tidak dapat dihapus.")
+            throw APIError(status: .unprocessableEntity, code: "confirmed_participant_removed", message: "A participant with a confirmed settlement cannot be removed.")
         }
         balances[from] = try MoneyAllocator.checkedAdd(balances[from, default: 0], amount)
         balances[to] = try MoneyAllocator.checkedAdd(balances[to, default: 0], -amount)
@@ -304,7 +314,7 @@ struct FinalExpenseEditService: Sendable {
         case .itemSpecific:
             let selected = (request.itemPositions ?? []).map { items[$0] }
             guard amount <= (try MoneyAllocator.checkedSum(selected.map(\.totalPrice))) else {
-                throw APIError(status: .unprocessableEntity, code: "discount_exceeds_selected_items", message: "Diskon melebihi subtotal item terpilih.")
+                throw APIError(status: .unprocessableEntity, code: "discount_exceeds_selected_items", message: "Discount exceeds the subtotal of the selected items.")
             }
             let recipients = try selected.map {
                 MoneyAllocationRecipient(id: try $0.requireID(), position: $0.position, weight: $0.totalPrice)
@@ -320,7 +330,7 @@ struct FinalExpenseEditService: Sendable {
         case .manual:
             let manual = request.manualAllocations ?? []
             guard Set(manual.map(\.participantID)).isSubset(of: participantIDs) else {
-                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Participant diskon manual tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Invalid manual discount participants.")
             }
             for allocation in manual {
                 let row = ExpenseDiscountAllocation()

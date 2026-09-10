@@ -10,9 +10,10 @@ struct GuestReportService: Sendable {
         actorID: UUID,
         on database: any Database
     ) async throws -> (GuestReportToken, String) {
+        // Yang berhak membagikan tautan guest adalah pembuat bill itu sendiri.
+        // Sebelumnya dipakai pembuat grup, yang jadi tidak berlaku untuk bill lepas.
         guard let expense = try await Expense.find(expenseID, on: database),
-              let group = try await BillGroup.find(expense.$group.id, on: database),
-              group.$creator.id == actorID,
+              expense.$creator.id == actorID,
               let participant = try await Participant.find(participantID, on: database),
               participant.guestName != nil,
               try await ExpenseParticipant.query(on: database)
@@ -20,12 +21,12 @@ struct GuestReportService: Sendable {
                 .filter(\.$participant.$id == participantID)
                 .first() != nil
         else {
-            throw APIError(status: .forbidden, code: "guest_report_not_allowed", message: "Guest report tidak dapat dibuat.")
+            throw APIError(status: .forbidden, code: "guest_report_not_allowed", message: "Guest report cannot be created.")
         }
 
         let days = expiresInDays ?? 30
         guard (1...90).contains(days) else {
-            throw APIError(status: .badRequest, code: "invalid_expiry", message: "Masa berlaku token harus 1–90 hari.")
+            throw APIError(status: .badRequest, code: "invalid_expiry", message: "Token validity must be 1–90 days.")
         }
         let opaqueToken = TokenHasher.makeOpaqueToken()
         let model = GuestReportToken()
@@ -41,10 +42,10 @@ struct GuestReportService: Sendable {
     func revoke(tokenID: UUID, actorID: UUID, on database: any Database) async throws {
         let token = try await GuestReportToken.query(on: database)
             .filter(\.$id == tokenID)
-            .with(\.$expense) { expense in expense.with(\.$group) }
+            .with(\.$expense)
             .first()
-        guard let token, token.expense.group.$creator.id == actorID else {
-            throw APIError(status: .notFound, code: "guest_report_token_not_found", message: "Token tidak ditemukan.")
+        guard let token, token.expense.$creator.id == actorID else {
+            throw APIError(status: .notFound, code: "guest_report_token_not_found", message: "Token not found.")
         }
         token.revokedAt = Date()
         try await token.update(on: database)
@@ -60,7 +61,7 @@ struct GuestReportService: Sendable {
               token.expiresAt > now,
               let guestName = token.participant.guestName
         else {
-            throw APIError(status: .notFound, code: "guest_report_not_found", message: "Guest report tidak tersedia.")
+            throw APIError(status: .notFound, code: "guest_report_not_found", message: "Guest report is not available.")
         }
         let participantID = token.$participant.id
         let settlements = try await Settlement.query(on: database)

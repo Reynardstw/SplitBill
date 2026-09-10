@@ -45,7 +45,7 @@ struct GroupDetailScreen: View {
             if let group = model.group {
                 Section("Expense") {
                     if model.expenses.isEmpty {
-                        Text("Belum ada expense").foregroundStyle(.secondary)
+                        Text("No expenses yet").foregroundStyle(.secondary)
                     }
                     ForEach(model.expenses) { expense in
                         Button {
@@ -57,7 +57,7 @@ struct GroupDetailScreen: View {
                                     Spacer()
                                     Text(IDRFormatter.string(from: expense.declaredTotal))
                                 }
-                                Text(expense.status == .final ? "Final" : "Menunggu claim")
+                                Text(expense.status == .final ? "Final" : "Awaiting claims")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -65,7 +65,7 @@ struct GroupDetailScreen: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Section("Anggota") {
+                Section("Members") {
                     LazyVGrid(columns: avatarColumns, spacing: 16) {
                         ForEach(group.members) { member in
                             memberAvatar(member)
@@ -74,19 +74,19 @@ struct GroupDetailScreen: View {
                     .padding(.vertical, 4)
                 }
                 Section {
-                    Button("Tambah friend", systemImage: "person.badge.plus") {
+                    Button("Add Friend", systemImage: "plus") {
                         memberSheet = .friend
                         Task { await model.loadFriendshipsIfNeeded() }
                     }
-                    Button("Tambah guest", systemImage: "person.crop.circle.badge.plus") { memberSheet = .guest }
+                    Button("Add Guest", systemImage: "person.crop.circle.badge.plus") { memberSheet = .guest }
                 }
             }
         }
         .overlay { if model.isLoading { ProgressView() } }
-        .navigationTitle(model.group?.name ?? "Grup")
+        .navigationTitle(model.group?.name ?? "Group")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Expense", systemImage: "plus.circle") { showsExpense = true }
+                Button("Expense", systemImage: "plus") { showsExpense = true }
                     .disabled(model.group == nil)
             }
         }
@@ -103,20 +103,20 @@ struct GroupDetailScreen: View {
         }
         .sheet(item: $selectedMember) { member in memberDetailSheet(member) }
         .confirmationDialog(
-            "Batalkan undangan \(pendingRemoval?.displayName ?? "")?",
+            "Cancel invitation for \(pendingRemoval?.displayName ?? "")?",
             isPresented: .init(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Batalkan Undangan", role: .destructive) {
-                if let member = pendingRemoval {
-                    Task { await model.removeMember(membershipID: member.membershipID) }
+            Button("Cancel Invitation", role: .destructive) {
+                if let membershipID = pendingRemoval?.membershipID {
+                    Task { await model.removeMember(membershipID: membershipID) }
                 }
                 pendingRemoval = nil
             }
-            Button("Batal", role: .cancel) { pendingRemoval = nil }
+            Button("Cancel", role: .cancel) { pendingRemoval = nil }
         }
     }
 
@@ -138,18 +138,18 @@ struct GroupDetailScreen: View {
                 }
                 if model.isCurrentUserAdmin, model.currentUserID != member.user?.id {
                     Section {
-                        Button("Keluarkan dari Grup", role: .destructive) {
-                            let membershipID = member.membershipID
+                        Button("Remove From Group", role: .destructive) {
+                            guard let membershipID = member.membershipID else { return }
                             selectedMember = nil
                             Task { await model.removeMember(membershipID: membershipID) }
                         }
                     }
                 }
             }
-            .navigationTitle("Anggota")
+            .navigationTitle("Member")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Tutup") { selectedMember = nil }
+                    Button("Close") { selectedMember = nil }
                 }
             }
         }
@@ -211,10 +211,10 @@ struct GroupDetailScreen: View {
             List {
                 Section {
                     HStack {
-                        TextField("Email friend baru", text: $model.friendEmail)
+                        TextField("New friend's email", text: $model.friendEmail)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
-                        Button("Tambah") {
+                        Button("Add") {
                             Task {
                                 if await model.addFriend() { memberSheet = nil }
                             }
@@ -252,10 +252,10 @@ struct GroupDetailScreen: View {
                     }
                 }
             }
-            .navigationTitle("Tambah Friend")
+            .navigationTitle("Add Friend")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { memberSheet = nil }
+                    Button("Cancel") { memberSheet = nil }
                 }
             }
         }
@@ -265,16 +265,16 @@ struct GroupDetailScreen: View {
         @Bindable var model = model
         return NavigationStack {
             Form {
-                TextField("Nama guest", text: $model.guestName)
+                TextField("Guest name", text: $model.guestName)
                 if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Tambah Guest")
+            .navigationTitle("Add Guest")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { memberSheet = nil }
+                    Button("Cancel") { memberSheet = nil }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Tambah") {
+                    Button("Add") {
                         Task {
                             if await model.addGuest() { memberSheet = nil }
                         }

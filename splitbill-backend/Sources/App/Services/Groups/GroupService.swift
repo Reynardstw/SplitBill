@@ -8,7 +8,7 @@ struct GroupService: Sendable {
     func create(name rawName: String, creatorID: UUID, on database: any Database) async throws -> BillGroup {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (2...80).contains(name.count) else {
-            throw APIError(status: .badRequest, code: "invalid_group_name", message: "Nama grup harus 2–80 karakter.")
+            throw APIError(status: .badRequest, code: "invalid_group_name", message: "Group name must be 2–80 characters.")
         }
 
         return try await database.transaction { transaction in
@@ -28,11 +28,11 @@ struct GroupService: Sendable {
         _ = try await requireAdmin(groupID: groupID, actorID: actorID, on: database)
         let email = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let user = try await User.query(on: database).filter(\.$email == email).first() else {
-            throw APIError(status: .notFound, code: "user_not_found", message: "User tidak ditemukan.")
+            throw APIError(status: .notFound, code: "user_not_found", message: "User not found.")
         }
         let userID = try user.requireID()
         guard userID != actorID, try await friendships.areFriends(actorID, userID, on: database) else {
-            throw APIError(status: .forbidden, code: "friendship_required", message: "User harus menjadi friend sebelum masuk grup.")
+            throw APIError(status: .forbidden, code: "friendship_required", message: "User must be a friend before joining the group.")
         }
 
         return try await database.transaction { transaction in
@@ -45,7 +45,7 @@ struct GroupService: Sendable {
         _ = try await requireAdmin(groupID: groupID, actorID: actorID, on: database)
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.count) else {
-            throw APIError(status: .badRequest, code: "invalid_guest_name", message: "Nama guest harus 1–80 karakter.")
+            throw APIError(status: .badRequest, code: "invalid_guest_name", message: "Guest name must be 1–80 characters.")
         }
 
         return try await database.transaction { transaction in
@@ -90,7 +90,7 @@ struct GroupService: Sendable {
                 .filter(\.$status == GroupMemberStatus.pending.rawValue)
                 .first()
         else {
-            throw APIError(status: .notFound, code: "invitation_not_found", message: "Undangan grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "invitation_not_found", message: "Group invitation not found.")
         }
 
         if accept {
@@ -111,7 +111,7 @@ struct GroupService: Sendable {
                 .first() != nil,
               let group = try await BillGroup.find(groupID, on: database)
         else {
-            throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "group_not_found", message: "Group not found.")
         }
 
         let members = try await GroupMember.query(on: database)
@@ -131,14 +131,14 @@ struct GroupService: Sendable {
             .filter(\.$group.$id == groupID)
             .first()
         else {
-            throw APIError(status: .notFound, code: "group_member_not_found", message: "Anggota grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "group_member_not_found", message: "Group member not found.")
         }
         try await membership.delete(on: database)
     }
 
     func leave(groupID: UUID, actorID: UUID, on database: any Database) async throws {
         guard let group = try await BillGroup.find(groupID, on: database) else {
-            throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
+            throw APIError(status: .notFound, code: "group_not_found", message: "Group not found.")
         }
         guard let participant = try await Participant.query(on: database).filter(\.$user.$id == actorID).first(),
               let membership = try await GroupMember.query(on: database)
@@ -146,7 +146,7 @@ struct GroupService: Sendable {
                 .filter(\.$participant.$id == participant.requireID())
                 .first()
         else {
-            throw APIError(status: .notFound, code: "group_member_not_found", message: "Kamu bukan anggota grup ini.")
+            throw APIError(status: .notFound, code: "group_member_not_found", message: "You're not a member of this group.")
         }
 
         if group.$creator.id == actorID {
@@ -161,7 +161,7 @@ struct GroupService: Sendable {
 
     private func requireAdmin(groupID: UUID, actorID: UUID, on database: any Database) async throws -> BillGroup {
         guard let group = try await BillGroup.find(groupID, on: database), group.$creator.id == actorID else {
-            throw APIError(status: .forbidden, code: "group_admin_required", message: "Hanya creator grup yang dapat melakukan aksi ini.")
+            throw APIError(status: .forbidden, code: "group_admin_required", message: "Only the group creator can perform this action.")
         }
         return group
     }
@@ -181,7 +181,7 @@ struct GroupService: Sendable {
             try await member.save(on: database)
             return member
         } catch let error as any DatabaseError where error.isConstraintFailure {
-            throw APIError(status: .conflict, code: "group_member_exists", message: "Participant sudah menjadi anggota grup, atau masih ada undangan pending.")
+            throw APIError(status: .conflict, code: "group_member_exists", message: "Participant is already a group member, or has a pending invitation.")
         }
     }
 }

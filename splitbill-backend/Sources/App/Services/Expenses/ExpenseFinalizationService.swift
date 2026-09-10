@@ -12,12 +12,12 @@ struct ExpenseFinalizationService: Sendable {
     ) async throws -> Expense {
         try await database.transaction { transaction in
             guard let sql = transaction as? any SQLDatabase else {
-                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database tidak mendukung finalization lock.")
+                throw APIError(status: .internalServerError, code: "database_capability_missing", message: "Database does not support finalization lock.")
             }
             try await sql.raw("SELECT pg_advisory_xact_lock(hashtextextended(\(bind: expenseID.uuidString), 1))").run()
 
             guard let expense = try await Expense.find(expenseID, on: transaction) else {
-                throw APIError(status: .notFound, code: "expense_not_found", message: "Expense tidak ditemukan.")
+                throw APIError(status: .notFound, code: "expense_not_found", message: "Expense not found.")
             }
             guard ExpenseStatus(rawValue: expense.status) != .final else { return expense }
 

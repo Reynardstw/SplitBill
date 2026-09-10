@@ -20,9 +20,9 @@ struct AuthenticationScreen: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section("Akun") {
+                Section("Account") {
                     if model.mode == .register {
-                        TextField("Nama", text: $model.displayName)
+                        TextField("Name", text: $model.displayName)
                             .textContentType(.name)
                     }
                     TextField("Email", text: $model.email)
@@ -30,7 +30,7 @@ struct AuthenticationScreen: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .textContentType(.emailAddress)
-                    SecureField("Password minimal 10 karakter", text: $model.password)
+                    SecureField("Password (at least 10 characters)", text: $model.password)
                         .textContentType(model.mode == .login ? .password : .newPassword)
                 }
 

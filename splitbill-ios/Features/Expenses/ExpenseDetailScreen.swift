@@ -12,10 +12,10 @@ struct ExpenseDetailScreen: View {
     var body: some View {
         List {
             if let expense = model.expense {
-                Section("Ringkasan") {
-                    LabeledContent("Status", value: expense.status == .final ? "Final" : "Menunggu claim")
+                Section("Summary") {
+                    LabeledContent("Status", value: expense.status == .final ? "Final" : "Awaiting claims")
                     LabeledContent("Total", value: IDRFormatter.string(from: expense.declaredTotal))
-                    LabeledContent("Versi finansial", value: String(expense.financialVersion))
+                    LabeledContent("Financial version", value: String(expense.financialVersion))
                 }
 
                 if expense.status == .pendingClaims {
@@ -27,7 +27,7 @@ struct ExpenseDetailScreen: View {
                                 if participant.kind == "guest" {
                                     Text("Guest").font(.caption).foregroundStyle(.secondary)
                                 } else if participant.rejectedAt != nil {
-                                    Label("Menolak", systemImage: "xmark.circle.fill")
+                                    Label("Rejected", systemImage: "xmark.circle.fill")
                                         .font(.caption)
                                         .foregroundStyle(.red)
                                 } else if participant.hasActed {
@@ -35,7 +35,7 @@ struct ExpenseDetailScreen: View {
                                         .font(.caption)
                                         .foregroundStyle(.green)
                                 } else {
-                                    Text("Menunggu").font(.caption).foregroundStyle(.secondary)
+                                    Text("Pending").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -47,7 +47,7 @@ struct ExpenseDetailScreen: View {
                    let assignedItems = assignedItemsSummary(expense: expense) {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Kamu di-assign untuk:")
+                            Text("You're assigned to:")
                                 .font(.subheadline.weight(.semibold))
                             ForEach(assignedItems.items) { item in
                                 HStack {
@@ -58,7 +58,7 @@ struct ExpenseDetailScreen: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             }
-                            LabeledContent("Total bagianmu", value: IDRFormatter.string(from: assignedItems.items.reduce(0) { $0 + $1.totalPrice }))
+                            LabeledContent("Your total share", value: IDRFormatter.string(from: assignedItems.items.reduce(0) { $0 + $1.totalPrice }))
                                 .font(.subheadline.weight(.semibold))
                             HStack {
                                 Button("Accept") {
@@ -73,11 +73,11 @@ struct ExpenseDetailScreen: View {
                         }
                         .disabled(model.isMutating)
                     } footer: {
-                        Text("Assignment ditentukan oleh pembuat bill. Kalau Reject, pembuat bill akan lihat statusmu ditandai dan perlu menyesuaikan ulang.")
+                        Text("The assignment was set by the bill creator. If you Reject, the bill creator will see your status flagged and will need to adjust it.")
                     }
                 } else if expense.status == .pendingClaims, let ownParticipant, ownParticipant.rejectedAt != nil {
                     Section {
-                        Text("Kamu sudah menolak assignment ini. Menunggu pembuat bill menyesuaikan ulang.")
+                        Text("You've rejected this assignment. Waiting for the bill creator to adjust it.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -105,11 +105,11 @@ struct ExpenseDetailScreen: View {
                 }
                 if expense.status == .pendingClaims, let ownParticipant, !ownParticipant.hasActed {
                     Section {
-                        Button("Saya tidak pesan apa pun") {
+                        Button("I didn't order anything") {
                             Task { await model.markNoItems() }
                         }
                     } footer: {
-                        Text("Tekan ini bila Anda tidak perlu mengklaim item apa pun.")
+                        Text("Tap this if you don't need to claim any items.")
                     }
                 }
                 if !expense.settlements.isEmpty || !expense.adjustments.isEmpty {
@@ -121,14 +121,14 @@ struct ExpenseDetailScreen: View {
                 if expense.status == .final, !guestParticipants.isEmpty {
                     Section {
                         ForEach(guestParticipants, id: \.participantID) { participant in
-                            Button("Buat link untuk \(participant.displayName)", systemImage: "link.badge.plus") {
+                            Button("Create link for \(participant.displayName)", systemImage: "link.badge.plus") {
                                 Task { await model.createGuestReport(for: participant) }
                             }
                         }
                     } header: {
                         Text("Guest report")
                     } footer: {
-                        Text("Link view-only berlaku 30 hari. Token hanya ditampilkan saat dibuat.")
+                        Text("The view-only link is valid for 30 days. The token is only shown when created.")
                     }
                 }
             }
@@ -144,20 +144,20 @@ struct ExpenseDetailScreen: View {
             NavigationStack {
                 Form {
                     LabeledContent("Guest", value: link.participantName)
-                    LabeledContent("Berlaku sampai", value: link.expiresAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Valid until", value: link.expiresAt.formatted(date: .abbreviated, time: .shortened))
                     ShareLink(item: link.url) {
-                        Label("Bagikan report", systemImage: "square.and.arrow.up")
+                        Label("Share report", systemImage: "square.and.arrow.up")
                     }
                     Text(link.url.absoluteString)
                         .font(.caption)
                         .textSelection(.enabled)
-                    Button("Cabut akses", role: .destructive) {
+                    Button("Revoke Access", role: .destructive) {
                         Task { await model.revokeGuestReport() }
                     }
                 }
                 .navigationTitle("Guest Report")
                 .toolbar {
-                    Button("Tutup") { model.guestReportLink = nil }
+                    Button("Close") { model.guestReportLink = nil }
                 }
             }
             .presentationDetents([.medium, .large])
@@ -236,7 +236,7 @@ struct ExpenseDetailScreen: View {
 
     private func claimantNames(item: ExpenseItem, participants: [ExpenseParticipant]) -> String {
         let names = participants.filter { item.claimantIDs.contains($0.participantID) }.map(\.displayName)
-        return names.isEmpty ? "Belum diklaim" : "Diklaim: \(names.joined(separator: ", "))"
+        return names.isEmpty ? "Not claimed" : "Claimed by: \(names.joined(separator: ", "))"
     }
 
     private enum SettlementActionKind { case transfer, confirm }
@@ -248,9 +248,9 @@ struct ExpenseDetailScreen: View {
         let to = expense.participants.first { $0.participantID == settlement.toParticipantID }
         switch settlement.status {
         case .pending where from?.kind == "guest" || from?.userID == currentUserID:
-            return (.transfer, "Tandai sudah transfer")
+            return (.transfer, "Mark as transferred")
         case .awaitingConfirmation where to?.kind == "guest" || to?.userID == currentUserID:
-            return (.confirm, "Konfirmasi sudah diterima")
+            return (.confirm, "Confirm received")
         default:
             return nil
         }
@@ -258,9 +258,9 @@ struct ExpenseDetailScreen: View {
 
     private func statusLabel(_ status: SettlementStatus) -> String {
         switch status {
-        case .pending: "Menunggu transfer"
-        case .awaitingConfirmation: "Menunggu konfirmasi"
-        case .confirmed: "Diterima"
+        case .pending: "Awaiting transfer"
+        case .awaitingConfirmation: "Awaiting confirmation"
+        case .confirmed: "Received"
         }
     }
 }

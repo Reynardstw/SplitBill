@@ -7,6 +7,7 @@ struct ExpenseController: RouteCollection, Sendable {
     private let claims = ItemClaimService()
     private let reader = ExpenseReadService()
     private let editor = FinalExpenseEditService()
+    private let standalone = StandaloneParticipantService()
 
     func boot(routes: any RoutesBuilder) throws {
         routes.post("groups", ":groupID", "expenses", use: create)
@@ -15,6 +16,24 @@ struct ExpenseController: RouteCollection, Sendable {
                 description: "Pembuat bill assign item ke tiap participant di sini juga (fitur \"siapa makan apa\").",
                 body: .type(CreateExpenseRequest.self),
                 response: .type(ExpenseDetailResponse.self),
+                auth: .bearer()
+            )
+
+        routes.post("expenses", use: createStandalone)
+            .openAPI(
+                summary: "Buat bill lepas (tanpa grup)",
+                description: "Untuk bill yang pesertanya rakitan sendiri -- gabungan teman dan tamu yang bukan satu grup utuh. Tidak membuat grup bayangan; hak akses ditarik dari daftar participant bill itu sendiri.",
+                body: .type(CreateExpenseRequest.self),
+                response: .type(ExpenseDetailResponse.self),
+                auth: .bearer()
+            )
+
+        routes.post("participants", "resolve", use: resolveParticipants)
+            .openAPI(
+                summary: "Terjemahkan email teman jadi participant",
+                description: "Dipakai sebelum membuat bill lepas: layar pembuatan bill butuh participant ID asli untuk memilih pembayar dan membagi item. Guest tidak lewat sini -- UUID-nya dibuat klien dan barisnya baru dibuat saat expense disimpan.",
+                body: .type(ResolveParticipantsRequest.self),
+                response: .type([ResolvedParticipantResponse].self),
                 auth: .bearer()
             )
 
@@ -80,6 +99,27 @@ struct ExpenseController: RouteCollection, Sendable {
         let input = try request.content.decode(CreateExpenseRequest.self)
         let expense = try await creation.create(groupID: groupID, input: input, actorID: actorID, on: request.db)
         return try await reader.detail(expenseID: expense.requireID(), actorID: actorID, on: request.db)
+    }
+
+    private func createStandalone(request: Request) async throws -> ExpenseDetailResponse {
+        let actorID = try request.auth.require(User.self).requireID()
+        let input = try request.content.decode(CreateExpenseRequest.self)
+        let expense = try await creation.create(groupID: nil, input: input, actorID: actorID, on: request.db)
+        return try await reader.detail(expenseID: expense.requireID(), actorID: actorID, on: request.db)
+    }
+
+    private func resolveParticipants(request: Request) async throws -> [ResolvedParticipantResponse] {
+        let actorID = try request.auth.require(User.self).requireID()
+        let input = try request.content.decode(ResolveParticipantsRequest.self)
+        let resolved = try await standalone.resolve(friendEmails: input.friendEmails, actorID: actorID, on: request.db)
+        let ids = try resolved.map { try $0.requireID() }
+        // Dibaca ulang dengan relasi user supaya nama tampil bisa diisi.
+        let loaded = try await Participant.query(on: request.db)
+            .filter(\.$id ~~ ids)
+            .with(\.$user)
+            .all()
+        let byID = Dictionary(uniqueKeysWithValues: try loaded.map { (try $0.requireID(), $0) })
+        return try ids.compactMap { byID[$0] }.map { try ResolvedParticipantResponse(participant: $0) }
     }
 
     private func detail(request: Request) async throws -> ExpenseDetailResponse {

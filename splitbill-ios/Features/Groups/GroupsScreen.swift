@@ -14,10 +14,10 @@ struct GroupsScreen: View {
     var body: some View {
         groupsList
             .refreshable { await model.load() }
-            .navigationTitle("Grup")
+            .navigationTitle("Groups")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Grup Baru", systemImage: "plus") {
+                    Button("New Group", systemImage: "plus") {
                         showsCreateGroup = true
                     }
                 }
@@ -26,12 +26,6 @@ struct GroupsScreen: View {
             .sheet(isPresented: $showsCreateGroup) {
                 createGroupSheet
             }
-    }
-
-    private var visibleGroups: [GroupSummary] {
-        model.groups.filter { group in
-            !group.name.hasPrefix("Bill: ") && group.name != "Bill Pribadi"
-        }
     }
 
     private var groupsList: some View {
@@ -47,7 +41,7 @@ struct GroupsScreen: View {
                 }
             }
             Section("Group List") {
-                ForEach(visibleGroups) { group in
+                ForEach(model.groups) { group in
                     Button {
                         router.navigate(to: .group(group.id))
                     } label: {
@@ -60,7 +54,7 @@ struct GroupsScreen: View {
                     }
                     .buttonStyle(.plain)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button("Hapus", systemImage: "trash", role: .destructive) {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
                             if group.role == .admin {
                                 groupPendingDeleteConfirmation = group
                             } else {
@@ -72,24 +66,24 @@ struct GroupsScreen: View {
             }
         }
         .alert(
-            "Hapus grup ini?",
+            "Delete this group?",
             isPresented: Binding(
                 get: { groupPendingDeleteConfirmation != nil },
                 set: { if !$0 { groupPendingDeleteConfirmation = nil } }
             ),
             presenting: groupPendingDeleteConfirmation
         ) { group in
-            Button("Hapus", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 Task { await model.leave(group) }
             }
-            Button("Batal", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: { group in
-            Text("Kamu admin grup \"\(group.name)\". Menghapusnya akan menghapus grup ini untuk SEMUA anggota, bukan cuma kamu.")
+            Text("You're the admin of \"\(group.name)\". Deleting it will remove this group for ALL members, not just you.")
         }
         .overlay {
             if model.isLoading && model.groups.isEmpty && model.invitations.isEmpty { ProgressView() }
-            if !model.isLoading && visibleGroups.isEmpty && model.invitations.isEmpty {
-                ContentUnavailableView("Belum ada grup", systemImage: "person.3", description: Text("Buat grup untuk mulai mencatat split bill."))
+            if !model.isLoading && model.groups.isEmpty && model.invitations.isEmpty {
+                ContentUnavailableView("No groups yet", systemImage: "person.3", description: Text("Create a group to start tracking split bills."))
             }
         }
         .scrollContentBackground(.hidden)
@@ -100,27 +94,31 @@ struct GroupsScreen: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(invitation.groupName).font(.headline)
-                Text("Diundang oleh \(invitation.invitedBy.displayName)")
+                Text("Invited by \(invitation.invitedBy.displayName)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             Button {
-                Task { await model.acceptInvitation(invitation) }
+                Task { await model.rejectInvitation(invitation) }
             } label: {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.green)
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.red)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.isRespondingToInvitation)
 
             Button {
-                Task { await model.rejectInvitation(invitation) }
+                Task { await model.acceptInvitation(invitation) }
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.red)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.green)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.isRespondingToInvitation)
@@ -131,16 +129,16 @@ struct GroupsScreen: View {
         @Bindable var model = model
         return NavigationStack {
             Form {
-                TextField("Nama grup", text: $model.newGroupName)
+                TextField("Group name", text: $model.newGroupName)
                 if let error = model.errorMessage { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("Grup Baru")
+            .navigationTitle("New Group")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { showsCreateGroup = false }
+                    Button("Cancel") { showsCreateGroup = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Simpan") {
+                    Button("Save") {
                         Task { if await model.createGroup() { showsCreateGroup = false } }
                     }
                     .disabled(model.newGroupName.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)

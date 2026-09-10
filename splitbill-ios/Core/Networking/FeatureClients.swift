@@ -38,7 +38,11 @@ protocol MeClient: Sendable {
 }
 
 protocol ExpenseClient: Sendable {
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail
+    /// `groupID` nil berarti bill lepas -- dikirim ke endpoint tanpa grup.
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail
+    /// Menerjemahkan email teman jadi participant ID asli, dipakai sebelum
+    /// layar pembuatan bill lepas dibuka.
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant]
     func expenses(groupID: UUID) async throws -> [ExpenseSummary]
     func expense(id: UUID) async throws -> ExpenseDetail
     func claim(itemID: UUID, participantID: UUID) async throws -> ExpenseMutationResponse
@@ -194,11 +198,21 @@ struct LiveMeClient: MeClient {
 struct LiveExpenseClient: ExpenseClient {
     let api: APIClient
 
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail {
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail {
+        let path = groupID.map { "groups/\($0.uuidString)/expenses" } ?? "expenses"
+        return try await api.send(
+            "POST",
+            path: path,
+            body: request,
+            authorized: true
+        )
+    }
+
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant] {
         try await api.send(
             "POST",
-            path: "groups/\(groupID.uuidString)/expenses",
-            body: request,
+            path: "participants/resolve",
+            body: ResolveParticipantsRequest(friendEmails: friendEmails),
             authorized: true
         )
     }

@@ -5,7 +5,7 @@ final class Expense: Model, @unchecked Sendable {
     static let schema = "expenses"
 
     @ID(key: .id) var id: UUID?
-    @Parent(key: "group_id") var group: BillGroup
+    @OptionalParent(key: "group_id") var group: BillGroup?
     @Parent(key: "paid_by_participant_id") var paidBy: Participant
     @Parent(key: "created_by") var creator: User
     @Field(key: "title") var title: String

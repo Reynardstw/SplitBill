@@ -53,6 +53,10 @@ struct CreateExpenseRequest: Encodable, Sendable {
     let title: String
     let paidByParticipantID: UUID
     let participantIDs: [UUID]?
+    /// Guest baru yang UUID-nya dibuat di sini. Barisnya baru dibuat server saat
+    /// expense benar-benar disimpan, supaya draf yang ditinggal tidak
+    /// meninggalkan participant nganggur.
+    var guests: [NewGuestParticipantRequest]? = nil
     let items: [CreateExpenseItemRequest]
     let discount: CreateDiscountRequest?
     let tax: CreateChargeRequest?
@@ -85,4 +89,14 @@ struct CreateChargeRequest: Encodable, Sendable {
     let inputKind: FinancialInputKind
     let value: Int64
     let included: Bool
+}
+
+
+struct NewGuestParticipantRequest: Encodable, Sendable {
+    let id: UUID
+    let name: String
+}
+
+struct ResolveParticipantsRequest: Encodable, Sendable {
+    let friendEmails: [String]
 }

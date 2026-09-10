@@ -159,6 +159,49 @@ struct ManualExpenseViewModelTests {
         #expect(!refetched)
     }
 
+
+    @Test("Bill lepas tidak menempel grup dan butuh minimal dua peserta")
+    func standaloneBillRules() {
+        let aliceID = UUID()
+        let bobID = UUID()
+        func participant(_ id: UUID, _ name: String) -> GroupParticipant {
+            .init(
+                membershipID: nil,
+                participantID: id,
+                role: .member,
+                status: .accepted,
+                kind: "guest",
+                user: nil,
+                guestName: name
+            )
+        }
+
+        let solo = ManualExpenseViewModel(
+            participants: [participant(aliceID, "Alice")],
+            pendingGuests: [],
+            client: MockExpenseClient(),
+            receiptImporter: MockReceiptImporter()
+        )
+        solo.title = "Sendirian"
+        solo.items = [.init(name: "Kopi", price: "10000", assignedParticipantIDs: [aliceID])]
+
+        #expect(solo.groupID == nil, "bill lepas tidak boleh menempel pada grup")
+        #expect(!solo.canSubmit, "satu peserta tidak cukup untuk bill lepas")
+
+        let shared = ManualExpenseViewModel(
+            participants: [participant(aliceID, "Alice"), participant(bobID, "Bob")],
+            pendingGuests: [.init(id: bobID, name: "Bob")],
+            client: MockExpenseClient(),
+            receiptImporter: MockReceiptImporter()
+        )
+        shared.title = "Berdua"
+        shared.items = [.init(name: "Nasi", price: "30000", assignedParticipantIDs: [aliceID, bobID])]
+
+        #expect(shared.groupID == nil)
+        #expect(shared.selectedParticipantIDs == [aliceID, bobID], "semua peserta ikut terpilih secara bawaan")
+        #expect(shared.pendingGuests.count == 1, "tamu yang belum ada di server ikut dibawa ke request create")
+        #expect(shared.canSubmit)
+    }
 }
 
 private func makeGroup(participantIDs: [UUID]) -> GroupDetail {
@@ -181,7 +224,7 @@ private func makeGroup(participantIDs: [UUID]) -> GroupDetail {
     )
 }
 
-private func makeExpenseDetail(groupID: UUID, itemIDsByPosition: [Int: UUID], claimantsByItem: [UUID: [UUID]] = [:]) -> ExpenseDetail {
+private func makeExpenseDetail(groupID: UUID?, itemIDsByPosition: [Int: UUID], claimantsByItem: [UUID: [UUID]] = [:]) -> ExpenseDetail {
     let items = itemIDsByPosition.sorted { $0.key < $1.key }.map { position, itemID in
         ExpenseItem(
             id: itemID,
@@ -216,9 +259,10 @@ private struct RecordingExpenseClient: ExpenseClient {
     let itemIDsByPosition: [Int: UUID]
     let recorder = ClaimCallRecorder()
 
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail {
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail {
         makeExpenseDetail(groupID: groupID, itemIDsByPosition: itemIDsByPosition)
     }
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant] { [] }
     func expenses(groupID: UUID) async throws -> [ExpenseSummary] { [] }
     func expense(id: UUID) async throws -> ExpenseDetail {
         await recorder.markRefetched()
@@ -273,7 +317,8 @@ private struct MockReceiptImporter: ReceiptImporter {
 }
 
 private struct MockExpenseClient: ExpenseClient {
-    func create(groupID: UUID, request: CreateExpenseRequest) async throws -> ExpenseDetail { throw APIError.invalidResponse }
+    func create(groupID: UUID?, request: CreateExpenseRequest) async throws -> ExpenseDetail { throw APIError.invalidResponse }
+    func resolveParticipants(friendEmails: [String]) async throws -> [ResolvedParticipant] { [] }
     func expenses(groupID: UUID) async throws -> [ExpenseSummary] { [] }
     func expense(id: UUID) async throws -> ExpenseDetail { throw APIError.invalidResponse }
     func claim(itemID: UUID, participantID: UUID) async throws -> ExpenseMutationResponse { throw APIError.invalidResponse }

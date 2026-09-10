@@ -64,10 +64,10 @@ enum ReceiptImportError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .noImage: "Tidak ada gambar struk yang dapat diproses."
-        case .noText: "Teks struk tidak terbaca. Coba scan ulang dengan cahaya lebih baik atau isi manual."
-        case .cameraUnavailable: "Document scanner tidak tersedia di perangkat ini. Gunakan foto dari galeri."
-        case .cameraPermissionDenied: "Akses kamera ditolak. Aktifkan di Settings atau gunakan foto dari galeri."
+        case .noImage: "No receipt image available to process."
+        case .noText: "Couldn't read the receipt text. Try scanning again with better lighting or enter it manually."
+        case .cameraUnavailable: "Document scanner isn't available on this device. Use a photo from your library instead."
+        case .cameraPermissionDenied: "Camera access denied. Enable it in Settings or use a photo from your library."
         }
     }
 }

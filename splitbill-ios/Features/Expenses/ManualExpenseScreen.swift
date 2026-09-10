@@ -6,11 +6,11 @@ struct ManualExpenseScreen: View {
     @State private var model: ManualExpenseViewModel
     @State private var showsScanner = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var showsGroupPicker = false
     @Environment(\.dismiss) private var dismiss
     let onCreated: @MainActor (ExpenseDetail) -> Void
 
-    let adHocPicker: AdHocParticipantPickerViewModel?
+    /// Hanya diisi untuk bill lepas: mengembalikan pengguna ke tahap pemilihan peserta.
+    let onChangeParticipants: (@MainActor () -> Void)?
 
     init(
         group: GroupDetail,
@@ -27,19 +27,27 @@ struct ManualExpenseScreen: View {
             draftTitle: draftTitle,
             draftItems: draftItems
         ))
-        self.adHocPicker = nil
+        self.onChangeParticipants = nil
         self.onCreated = onCreated
     }
 
+    /// Bill lepas. Peserta sudah punya participant ID asli, jadi layar ini sama
+    /// persis dengan versi grup -- hanya sumber pesertanya yang berbeda.
     init(
+        participants: [GroupParticipant],
+        pendingGuests: [NewGuestParticipantRequest],
         client: any ExpenseClient,
         receiptImporter: any ReceiptImporter,
-        groupClient: any GroupClient,
-        adHocPicker: AdHocParticipantPickerViewModel,
+        onChangeParticipants: (@MainActor () -> Void)? = nil,
         onCreated: @escaping @MainActor (ExpenseDetail) -> Void
     ) {
-        _model = State(initialValue: .init(client: client, receiptImporter: receiptImporter, groupClient: groupClient))
-        self.adHocPicker = adHocPicker
+        _model = State(initialValue: .init(
+            participants: participants,
+            pendingGuests: pendingGuests,
+            client: client,
+            receiptImporter: receiptImporter
+        ))
+        self.onChangeParticipants = onChangeParticipants
         self.onCreated = onCreated
     }
 
@@ -48,17 +56,39 @@ struct ManualExpenseScreen: View {
         NavigationStack {
             Form {
                 Section("Expense") {
-                    TextField("Judul", text: $model.title)
+                    TextField("Title", text: $model.title)
 
-                    if let group = model.group {
-                        Picker("Pembayar (siapa nalangin duluan)", selection: $model.payerID) {
-                            Text("Pilih").tag(UUID?.none)
-                            ForEach(group.members) { participant in
-                                Text(participant.displayName).tag(UUID?.some(participant.participantID))
+                    Picker("Paid by (who covered it first)", selection: $model.payerID) {
+                        Text("Select").tag(UUID?.none)
+                        ForEach(model.participants) { participant in
+                            Text(participant.displayName).tag(UUID?.some(participant.participantID))
+                        }
+                    }
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
+                        ForEach(model.participants) { participant in
+                            ParticipantAvatarButton(
+                                name: participant.displayName,
+                                isGuest: participant.kind == "guest",
+                                isSelected: model.selectedParticipantIDs.contains(participant.participantID)
+                            ) {
+                                if model.selectedParticipantIDs.contains(participant.participantID) {
+                                    model.selectedParticipantIDs.remove(participant.participantID)
+                                } else {
+                                    model.selectedParticipantIDs.insert(participant.participantID)
+                                }
                             }
                         }
                     }
-                    Button("Scan struk", systemImage: "doc.viewfinder") {
+                    .padding(.vertical, 4)
+
+                    if let onChangeParticipants {
+                        Button("Change Participants", systemImage: "arrow.triangle.2.circlepath") {
+                            onChangeParticipants()
+                        }
+                    }
+
+                    Button("Scan Receipt", systemImage: "doc.viewfinder") {
                         if let error = DocumentScannerView.availabilityError {
                             model.setError(error.localizedDescription)
                         } else {
@@ -66,87 +96,47 @@ struct ManualExpenseScreen: View {
                         }
                     }
                     PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 8, matching: .images) {
-                        Label("Pilih foto struk", systemImage: "photo.on.rectangle")
-                    }
-                }
-
-                Section("Participant") {
-                    if let group = model.group {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
-                            ForEach(group.members) { participant in
-                                ParticipantAvatarButton(
-                                    name: participant.displayName,
-                                    isGuest: participant.kind == "guest",
-                                    isSelected: model.selectedParticipantIDs.contains(participant.participantID)
-                                ) {
-                                    if model.selectedParticipantIDs.contains(participant.participantID) {
-                                        model.selectedParticipantIDs.remove(participant.participantID)
-                                    } else {
-                                        model.selectedParticipantIDs.insert(participant.participantID)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    } else if adHocPicker != nil {
-                        if model.adHocDraftPreviewNames.isEmpty {
-                            Button {
-                                showsGroupPicker = true
-                            } label: {
-                                Label("Add Participant", systemImage: "person.badge.plus")
-                            }
-                            Text("Pilih grup, friend, atau tambah guest baru untuk bill ini. Grup baru untuk bill ini baru benar-benar dibuat saat kamu menekan \"Buat\".")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(model.adHocDraftPreviewNames, id: \.self) { name in
-                                Text(name)
-                            }
-                            Button("Ganti participant", systemImage: "arrow.triangle.2.circlepath") {
-                                showsGroupPicker = true
-                            }
-                        }
+                        Label("Choose Receipt Photo", systemImage: "photo.on.rectangle")
                     }
                 }
 
                 Section {
                     ForEach($model.items) { $item in
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField("Nama item", text: $item.name)
+                            TextField("Item name", text: $item.name)
                             HStack {
                                 Stepper("x \(item.quantity)", value: $item.quantity, in: 1...99)
-                                TextField("Harga total", text: $item.price)
+                                TextField("Total price", text: $item.price)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
                             }
 
-                            if let group = model.group {
-                                Divider()
-                                assignmentRow(item: $item, members: group.members.filter { model.selectedParticipantIDs.contains($0.participantID) })
-                            }
+                            Divider()
+                            assignmentRow(
+                                item: $item,
+                                members: model.participants.filter { model.selectedParticipantIDs.contains($0.participantID) }
+                            )
                         }
                     }
                     .onDelete(perform: model.removeItems)
-                    Button("Tambah item", systemImage: "plus") { model.addItem() }
+                    Button("Add Item", systemImage: "plus") { model.addItem() }
                 } header: {
                     Text("Item")
                 } footer: {
-                    if model.group != nil {
-                        Text("Tentukan siapa menanggung tiap item langsung di sini. Participant berakun akan menerima notifikasi berisi assignment ini dan tinggal Accept/Reject -- guest langsung berlaku tanpa konfirmasi.")
-                    }
+                    Text("Assign who covers each item directly here. Participants with an account will get a notification with this assignment and can Accept/Reject -- guests take effect immediately without confirmation.")
                 }
 
-                Section("Diskon dan biaya") {
+                Section("Discount and Fees") {
 
-                    chargeRow("Diskon", text: $model.discount)
-                    chargeRow("Pajak", text: $model.tax)
+                    chargeRow("Discount", text: $model.discount)
+                    chargeRow("Tax", text: $model.tax)
                     chargeRow("Service", text: $model.service)
                 }
 
-                Section("Ringkasan") {
+                Section("Summary") {
                     LabeledContent("Subtotal", value: IDRFormatter.string(from: model.subtotal))
                     LabeledContent("Total", value: IDRFormatter.string(from: model.declaredTotal))
-                    Text("Backend akan menghitung ulang seluruh pembagian sebelum finalisasi.")
+                    Text("The backend will recalculate the entire split before finalizing.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -154,7 +144,7 @@ struct ManualExpenseScreen: View {
                 if model.receiptNeedsConfirmation {
                     Section("Review OCR") {
                         if model.receiptReviewLines.isEmpty {
-                            Text("Tidak ada baris ber-confidence rendah. Tetap periksa item dan nominal sebelum konfirmasi.")
+                            Text("No low-confidence lines. Still double-check items and amounts before confirming.")
                                 .font(.caption)
                         } else {
                             ForEach(model.receiptReviewLines) { line in
@@ -162,7 +152,7 @@ struct ManualExpenseScreen: View {
                                     .foregroundStyle(.orange)
                             }
                         }
-                        Button("Hasil struk sudah saya periksa", systemImage: "checkmark.seal") {
+                        Button("I've checked the receipt results", systemImage: "checkmark.seal") {
                             model.confirmReceiptReview()
                         }
                         .buttonStyle(.borderedProminent)
@@ -173,13 +163,13 @@ struct ManualExpenseScreen: View {
                     Section { Text(error).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("Expense Manual")
+            .navigationTitle("Manual Expense")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Batal") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Buat") {
+                    Button("Create") {
                         Task {
                             if let expense = await model.create() {
                                 onCreated(expense)
@@ -190,7 +180,7 @@ struct ManualExpenseScreen: View {
                 }
             }
             .interactiveDismissDisabled(model.isLoading || model.isImportingReceipt)
-            .overlay { if model.isImportingReceipt { ProgressView("Membaca struk…") } }
+            .overlay { if model.isImportingReceipt { ProgressView("Reading receipt…") } }
             .fullScreenCover(isPresented: $showsScanner) {
                 DocumentScannerView(
                     onComplete: { pages in
@@ -216,27 +206,17 @@ struct ManualExpenseScreen: View {
                     await model.importReceipt(pages: pages)
                 }
             }
-            .sheet(isPresented: $showsGroupPicker) {
-                if let adHocPicker {
-                    AdHocParticipantPickerSheet(
-                        model: adHocPicker,
-                        onDone: { draft, previewNames in
-                            model.setAdHocDraft(draft, previewNames: previewNames)
-                        }
-                    )
-                }
-            }
         }
     }
 
     private func assignmentRow(item: Binding<ManualExpenseViewModel.ItemDraft>, members: [GroupParticipant]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Ditanggung:")
+            Text("Covered by:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    Button("Semua") {
+                    Button("All") {
                         item.wrappedValue.assignedParticipantIDs = Set(members.map(\.participantID))
                     }
                     .buttonStyle(.bordered)
@@ -261,11 +241,11 @@ struct ManualExpenseScreen: View {
             }
             .scrollIndicators(.hidden)
             if item.wrappedValue.assignedParticipantIDs.isEmpty {
-                Text("Belum ada yang ditugaskan ke item ini")
+                Text("No one assigned to this item yet")
                     .font(.caption2)
                     .foregroundStyle(.red)
             } else if members.contains(where: { $0.kind != "guest" && item.wrappedValue.assignedParticipantIDs.contains($0.participantID) }) {
-                Text("Participant berakun akan menerima notifikasi untuk Accept/Reject sebelum final")
+                Text("Participants with an account will get a notification to Accept/Reject before it's final")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

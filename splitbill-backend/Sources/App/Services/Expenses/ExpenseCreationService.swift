@@ -3,7 +3,12 @@ import Foundation
 import Vapor
 
 struct ExpenseCreationService: Sendable {
-    func create(groupID: UUID, input: CreateExpenseRequest, actorID: UUID, on database: any Database) async throws -> Expense {
+    private let standalone = StandaloneParticipantService()
+
+    /// `groupID` nil berarti bill lepas: pesertanya rakitan sendiri (teman/tamu),
+    /// bukan satu grup utuh, jadi keabsahan peserta diperiksa lewat pertemanan
+    /// dan kepemilikan guest, bukan lewat keanggotaan grup.
+    func create(groupID: UUID?, input: CreateExpenseRequest, actorID: UUID, on database: any Database) async throws -> Expense {
         try validate(input)
         let amounts: ResolvedExpenseAmounts
         do {
@@ -29,27 +34,66 @@ struct ExpenseCreationService: Sendable {
 
         do {
             return try await database.transaction { transaction in
-                let groupMembers = try await GroupMember.query(on: transaction)
-                .filter(\.$group.$id == groupID)
-                .filter(\.$status == GroupMemberStatus.accepted.rawValue)
-                .with(\.$participant)
-                .sort(\.$createdAt, .ascending)
-                .all()
-            guard !groupMembers.isEmpty,
-                  groupMembers.contains(where: { $0.participant.$user.id == actorID })
-            else {
-                throw APIError(status: .notFound, code: "group_not_found", message: "Grup tidak ditemukan.")
-            }
+                let participantIDs: [UUID]
 
-            let allParticipantIDs = try groupMembers.map { try $0.participant.requireID() }
-            let participantIDs = input.participantIDs ?? allParticipantIDs
-            guard !participantIDs.isEmpty,
-                  Set(participantIDs).count == participantIDs.count,
-                  Set(participantIDs).isSubset(of: Set(allParticipantIDs)),
-                  participantIDs.contains(input.paidByParticipantID)
-            else {
-                throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Participant expense tidak valid.")
-            }
+                if let groupID {
+                    let groupMembers = try await GroupMember.query(on: transaction)
+                        .filter(\.$group.$id == groupID)
+                        .filter(\.$status == GroupMemberStatus.accepted.rawValue)
+                        .with(\.$participant)
+                        .sort(\.$createdAt, .ascending)
+                        .all()
+                    guard !groupMembers.isEmpty,
+                          groupMembers.contains(where: { $0.participant.$user.id == actorID })
+                    else {
+                        throw APIError(status: .notFound, code: "group_not_found", message: "Group not found.")
+                    }
+
+                    let allParticipantIDs = try groupMembers.map { try $0.participant.requireID() }
+                    let selected = input.participantIDs ?? allParticipantIDs
+                    guard !selected.isEmpty,
+                          Set(selected).count == selected.count,
+                          Set(selected).isSubset(of: Set(allParticipantIDs)),
+                          selected.contains(input.paidByParticipantID)
+                    else {
+                        throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Invalid expense participants.")
+                    }
+                    participantIDs = selected
+                } else {
+                    guard let selected = input.participantIDs,
+                          Set(selected).count == selected.count,
+                          selected.contains(input.paidByParticipantID)
+                    else {
+                        throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Invalid expense participants.")
+                    }
+                    guard selected.count >= 2 else {
+                        throw APIError(status: .badRequest, code: "standalone_needs_two_participants", message: "A bill without a group needs at least two participants.")
+                    }
+
+                    let newGuests = input.guests ?? []
+                    let newGuestIDs = Set(newGuests.map(\.id))
+                    guard newGuestIDs.count == newGuests.count, newGuestIDs.isSubset(of: Set(selected)) else {
+                        throw APIError(status: .badRequest, code: "invalid_expense_participants", message: "Invalid expense participants.")
+                    }
+
+                    _ = try await self.standalone.createGuests(newGuests, actorID: actorID, on: transaction)
+                    try await self.standalone.validateExisting(
+                        participantIDs: selected.filter { !newGuestIDs.contains($0) },
+                        actorID: actorID,
+                        on: transaction
+                    )
+
+                    // Pembuat bill lepas selalu ikut patungan -- tanpa syarat ini
+                    // seseorang bisa membuat tagihan atas nama orang lain saja.
+                    let actorParticipantID = try await Participant.query(on: transaction)
+                        .filter(\.$user.$id == actorID)
+                        .first()?
+                        .requireID()
+                    guard let actorParticipantID, selected.contains(actorParticipantID) else {
+                        throw APIError(status: .badRequest, code: "creator_must_participate", message: "You must be one of the participants.")
+                    }
+                    participantIDs = selected
+                }
 
             let expense = Expense()
             expense.$group.id = groupID
@@ -118,7 +162,7 @@ struct ExpenseCreationService: Sendable {
             {
                 return existing
             }
-            throw APIError(status: .conflict, code: "expense_conflict", message: "Expense berbenturan dengan mutasi lain. Muat ulang lalu coba lagi.")
+            throw APIError(status: .conflict, code: "expense_conflict", message: "This expense conflicts with another change. Reload and try again.")
         }
     }
 
@@ -128,10 +172,10 @@ struct ExpenseCreationService: Sendable {
               input.declaredTotal >= 0,
               input.items.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.quantity > 0 && $0.totalPrice >= 0 })
         else {
-            throw APIError(status: .badRequest, code: "invalid_expense", message: "Data expense tidak valid.")
+            throw APIError(status: .badRequest, code: "invalid_expense", message: "Invalid expense data.")
         }
         if let key = input.idempotencyKey, !(8...128).contains(key.count) {
-            throw APIError(status: .badRequest, code: "invalid_idempotency_key", message: "Idempotency key tidak valid.")
+            throw APIError(status: .badRequest, code: "invalid_idempotency_key", message: "Invalid idempotency key.")
         }
     }
 
@@ -152,11 +196,11 @@ struct ExpenseCreationService: Sendable {
             guard !positions.isEmpty, Set(positions).count == positions.count,
                   positions.allSatisfy({ items.indices.contains($0) })
             else {
-                throw APIError(status: .badRequest, code: "invalid_discount_items", message: "Item diskon tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_discount_items", message: "Invalid discount items.")
             }
             let selected = positions.map { items[$0] }
             guard amount <= (try MoneyAllocator.checkedSum(selected.map(\.totalPrice))) else {
-                throw APIError(status: .unprocessableEntity, code: "discount_exceeds_selected_items", message: "Diskon melebihi subtotal item terpilih.")
+                throw APIError(status: .unprocessableEntity, code: "discount_exceeds_selected_items", message: "Discount exceeds the subtotal of the selected items.")
             }
             let recipients = try selected.map {
                 MoneyAllocationRecipient(id: try $0.requireID(), position: $0.position, weight: $0.totalPrice)
@@ -177,7 +221,7 @@ struct ExpenseCreationService: Sendable {
                   manual.allSatisfy({ $0.amount >= 0 }),
                   try MoneyAllocator.checkedSum(manual.map(\.amount)) == amount
             else {
-                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Alokasi diskon manual tidak valid.")
+                throw APIError(status: .badRequest, code: "invalid_manual_discount", message: "Invalid manual discount allocation.")
             }
             for allocation in manual {
                 let row = ExpenseDiscountAllocation()

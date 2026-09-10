@@ -31,11 +31,17 @@ final class ManualExpenseViewModel {
         }
     }
 
-    private(set) var group: GroupDetail?
+    /// Nil untuk bill lepas -- bill yang pesertanya rakitan sendiri, bukan satu grup utuh.
+    private(set) var groupID: UUID?
 
-    private(set) var adHocDraft: AdHocParticipantDraft?
+    /// Peserta yang bisa dipilih di layar ini. Sumbernya bisa anggota grup, bisa
+    /// hasil terjemahan teman/tamu di tahap pemilihan -- layar ini tidak perlu
+    /// tahu bedanya.
+    private(set) var participants: [GroupParticipant]
 
-    private(set) var adHocDraftPreviewNames: [String] = []
+    /// Tamu yang barisnya belum ada di server. Dikirim bersama request create,
+    /// supaya draf yang ditinggal tidak meninggalkan participant nganggur.
+    private(set) var pendingGuests: [NewGuestParticipantRequest]
     var title = ""
     var payerID: UUID?
     var selectedParticipantIDs: Set<UUID>
@@ -60,8 +66,6 @@ final class ManualExpenseViewModel {
     private let client: any ExpenseClient
     private let receiptImporter: any ReceiptImporter
 
-    private let groupClient: (any GroupClient)?
-
     init(
         group: GroupDetail,
         client: any ExpenseClient,
@@ -69,10 +73,11 @@ final class ManualExpenseViewModel {
         draftTitle: String = "",
         draftItems: [ItemDraft]? = nil
     ) {
-        self.group = group
+        self.groupID = group.id
+        self.participants = group.members
+        self.pendingGuests = []
         self.client = client
         self.receiptImporter = receiptImporter
-        self.groupClient = nil
         let participantIDs = Set(group.members.map(\.participantID))
         self.selectedParticipantIDs = participantIDs
         self.payerID = group.members.first?.participantID
@@ -85,69 +90,21 @@ final class ManualExpenseViewModel {
         }
     }
 
-    init(client: any ExpenseClient, receiptImporter: any ReceiptImporter, groupClient: any GroupClient) {
-        self.group = nil
+    /// Bill lepas. Peserta sudah diterjemahkan jadi participant ID asli di tahap
+    /// pemilihan, jadi layar ini tinggal memakainya.
+    init(
+        participants: [GroupParticipant],
+        pendingGuests: [NewGuestParticipantRequest],
+        client: any ExpenseClient,
+        receiptImporter: any ReceiptImporter
+    ) {
+        self.groupID = nil
+        self.participants = participants
+        self.pendingGuests = pendingGuests
         self.client = client
         self.receiptImporter = receiptImporter
-        self.groupClient = groupClient
-        self.selectedParticipantIDs = []
-        self.payerID = nil
-    }
-
-    func setGroup(_ newGroup: GroupDetail) {
-        group = newGroup
-        selectedParticipantIDs = Set(newGroup.members.map(\.participantID))
-        payerID = newGroup.members.first?.participantID
-    }
-
-    func setAdHocDraft(_ draft: AdHocParticipantDraft, previewNames: [String]) {
-        adHocDraft = draft
-        adHocDraftPreviewNames = previewNames
-    }
-
-    private func finalizeAdHocGroupIfNeeded() async -> Bool {
-        guard group == nil else { return true }
-        guard let draft = adHocDraft, !draft.isEmpty, let groupClient else {
-            errorMessage = "Pilih participant dulu sebelum membuat bill."
-            return false
-        }
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let groupName = trimmedTitle.isEmpty ? "Bill Pribadi" : "Bill: \(trimmedTitle)"
-        do {
-            let newGroup = try await groupClient.createGroup(name: groupName)
-            var addedEmails: Set<String> = []
-            var addedGuestNames: Set<String> = []
-            for groupID in draft.groupIDs {
-                let detail = try await groupClient.group(id: groupID)
-                for member in detail.members {
-                    if let email = member.user?.email {
-                        let key = email.lowercased()
-                        guard !addedEmails.contains(key) else { continue }
-                        addedEmails.insert(key)
-                        _ = try await groupClient.addMember(groupID: newGroup.id, email: email)
-                    } else if let guestName = member.guestName, !addedGuestNames.contains(guestName) {
-                        addedGuestNames.insert(guestName)
-                        _ = try await groupClient.addGuest(groupID: newGroup.id, name: guestName)
-                    }
-                }
-            }
-            for email in draft.friendEmails {
-                let key = email.lowercased()
-                guard !addedEmails.contains(key) else { continue }
-                addedEmails.insert(key)
-                _ = try await groupClient.addMember(groupID: newGroup.id, email: email)
-            }
-            for guestName in draft.guestNames where !addedGuestNames.contains(guestName) {
-                addedGuestNames.insert(guestName)
-                _ = try await groupClient.addGuest(groupID: newGroup.id, name: guestName)
-            }
-            let finalGroup = try await groupClient.group(id: newGroup.id)
-            setGroup(finalGroup)
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
+        self.selectedParticipantIDs = Set(participants.map(\.participantID))
+        self.payerID = participants.first?.participantID
     }
 
     var subtotal: Int64 {
@@ -169,17 +126,14 @@ final class ManualExpenseViewModel {
     }
 
     private var participantsAreValid: Bool {
-        if group != nil {
-            return payerID != nil &&
-                payerID.map(selectedParticipantIDs.contains) == true &&
-                !selectedParticipantIDs.isEmpty
-        }
-        return adHocDraft?.isEmpty == false
+        guard let payerID, selectedParticipantIDs.contains(payerID) else { return false }
+        // Bill lepas tidak punya grup penampung, jadi minimal dua orang supaya
+        // ada yang dibagi.
+        return groupID == nil ? selectedParticipantIDs.count >= 2 : !selectedParticipantIDs.isEmpty
     }
 
     private var itemAssignmentsAreValid: Bool {
-        guard group != nil else { return true }
-        return items.allSatisfy { !$0.assignedParticipantIDs.isEmpty }
+        items.allSatisfy { !$0.assignedParticipantIDs.isEmpty }
     }
 
     var canSubmit: Bool {
@@ -305,9 +259,7 @@ final class ManualExpenseViewModel {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-        guard await finalizeAdHocGroupIfNeeded() else { return nil }
-
-        guard let payerID, let group else { return nil }
+        guard let payerID else { return nil }
         do {
             let discountAmount = resolvedDiscountAmount
             let taxValue = requestValue(tax, kind: taxInputKind)
@@ -315,7 +267,8 @@ final class ManualExpenseViewModel {
             let request = CreateExpenseRequest(
                 title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                 paidByParticipantID: payerID,
-                participantIDs: group.members.map(\.participantID).filter(selectedParticipantIDs.contains),
+                participantIDs: participants.map(\.participantID).filter(selectedParticipantIDs.contains),
+                guests: pendingGuests.filter { selectedParticipantIDs.contains($0.id) },
                 items: items.map {
                     .init(
                         name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -345,7 +298,7 @@ final class ManualExpenseViewModel {
                 occurredAt: .init(),
                 idempotencyKey: UUID().uuidString
             )
-            var created = try await client.create(groupID: group.id, request: request)
+            var created = try await client.create(groupID: groupID, request: request)
             created = try await submitItemAssignments(for: created)
             return created
         } catch {
