@@ -274,6 +274,11 @@ final class ManualExpenseViewModel {
     }
 
     private func apply(_ draft: ReceiptDraft) {
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let merchantName = draft.merchantName,
+           !merchantName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            title = merchantName
+        }
 
         if !draft.items.isEmpty {
             items = draft.items.map {
