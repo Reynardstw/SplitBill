@@ -31,7 +31,7 @@ struct HomeScreen: View {
     var body: some View {
         recentBillsList
             .navigationTitle("Hi \(model.displayName)")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add new bill", systemImage: "plus") {
