@@ -58,7 +58,7 @@ struct ManualExpenseScreen: View {
         @Bindable var model = model
         NavigationStack {
             Form {
-                Section("Expense") {
+                Section("Bill") {
                     TextField("Title", text: $model.title)
 
                     Picker("Paid by (who covered it first)", selection: $model.payerID) {
@@ -151,7 +151,7 @@ struct ManualExpenseScreen: View {
                 }
 
                 if model.receiptNeedsConfirmation {
-                    Section("Review OCR") {
+                    Section("Scanned Items") {
                         if model.receiptReviewLines.isEmpty {
                             Text("No low-confidence lines. Still double-check items and amounts before confirming.")
                                 .font(.caption)
@@ -172,7 +172,7 @@ struct ManualExpenseScreen: View {
                     Section { Text(error).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("Manual Expense")
+            .navigationTitle("New Bill")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if let onBack {

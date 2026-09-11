@@ -53,7 +53,7 @@ struct AuthenticationScreen: View {
                     .disabled(!model.canSubmit)
                 }
             }
-            .navigationTitle("SplitBill")
+            .navigationTitle("SplitYuk")
         }
     }
 }

@@ -19,7 +19,7 @@ struct ExpenseDetailScreen: View {
                 }
 
                 if expense.status == .pendingClaims {
-                    Section("Participant") {
+                    Section("Participants") {
                         ForEach(expense.participants, id: \.participantID) { participant in
                             HStack {
                                 Text(participant.displayName)
@@ -90,7 +90,7 @@ struct ExpenseDetailScreen: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("Item") {
+                Section("Items") {
                     ForEach(expense.items) { item in
                         VStack(alignment: .leading) {
                             Text(item.name)
@@ -136,7 +136,7 @@ struct ExpenseDetailScreen: View {
             }
         }
         .overlay { if model.isLoading || model.isMutating { ProgressView() } }
-        .navigationTitle(model.expense?.title ?? "Expense")
+        .navigationTitle(model.expense?.title ?? "Bill")
         .task { if model.expense == nil { await model.load() } }
         .refreshable { await model.load() }
         .sheet(item: $model.guestReportLink) { link in

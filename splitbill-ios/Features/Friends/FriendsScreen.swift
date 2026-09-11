@@ -11,7 +11,7 @@ struct FriendsScreen: View {
     var body: some View {
         friendsList
             .refreshable { await model.load() }
-            .navigationTitle("Friend")
+            .navigationTitle("Friends")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add Friend", systemImage: "plus") {
@@ -29,7 +29,7 @@ struct FriendsScreen: View {
                 Text(error).foregroundStyle(.red)
             }
             if !model.incomingRequests.isEmpty {
-                Section("Incoming Friend Request") {
+                Section("Incoming Friend Requests") {
                     ForEach(model.incomingRequests) { friendship in
                         incomingRequestRow(friendship)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -40,7 +40,7 @@ struct FriendsScreen: View {
                     }
                 }
             }
-            Section("Friend List") {
+            Section("Friends") {
                 ForEach(model.acceptedFriendships) { friendship in
                     friendRow(friendship)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {

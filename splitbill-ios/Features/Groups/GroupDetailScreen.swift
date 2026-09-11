@@ -43,9 +43,9 @@ struct GroupDetailScreen: View {
                 Text(error).foregroundStyle(.red)
             }
             if let group = model.group {
-                Section("Expense") {
+                Section("Bills") {
                     if model.expenses.isEmpty {
-                        Text("No expenses yet").foregroundStyle(.secondary)
+                        Text("No bills yet").foregroundStyle(.secondary)
                     }
                     ForEach(model.expenses) { expense in
                         Button {
@@ -146,7 +146,7 @@ struct GroupDetailScreen: View {
                     }
                 }
             }
-            .navigationTitle("Member")
+            .navigationTitle("Member Detail")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { selectedMember = nil }

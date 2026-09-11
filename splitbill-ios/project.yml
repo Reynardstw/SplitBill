@@ -40,8 +40,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.SplitBill
         PRODUCT_NAME: SplitBill
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: SplitBill
-        INFOPLIST_KEY_NSCameraUsageDescription: "SplitBill menggunakan kamera untuk memindai struk yang Anda pilih. Gambar diproses di perangkat dan tidak disimpan secara default."
+        INFOPLIST_KEY_CFBundleDisplayName: SplitYuk
+        INFOPLIST_KEY_NSCameraUsageDescription: "SplitYuk uses the camera to scan receipts you choose. Images are processed on device and are not stored by default."
         INFOPLIST_KEY_SPLITBILL_API_BASE_URL: "$(SPLITBILL_API_BASE_URL)"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

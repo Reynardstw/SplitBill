@@ -48,7 +48,7 @@ struct AdHocParticipantPickerSheet: View {
                     }
                 }
 
-                Section("Friend") {
+                Section("Friends") {
                     if model.isLoadingFriends && model.acceptedFriendships.isEmpty {
                         ProgressView()
                     } else if model.acceptedFriendships.isEmpty {
@@ -76,7 +76,7 @@ struct AdHocParticipantPickerSheet: View {
                     }
                 }
 
-                Section("Guest") {
+                Section("Guests") {
                     ForEach(Array(model.guestNames.enumerated()), id: \.offset) { _, name in
                         Text(name)
                     }

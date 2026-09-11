@@ -34,13 +34,13 @@ struct GroupsScreen: View {
                 Text(error).foregroundStyle(.red)
             }
             if !model.invitations.isEmpty {
-                Section("Incoming Group Invitation") {
+                Section("Incoming Group Invitations") {
                     ForEach(model.invitations) { invitation in
                         invitationRow(invitation)
                     }
                 }
             }
-            Section("Group List") {
+            Section("Groups") {
                 ForEach(model.groups) { group in
                     Button {
                         router.navigate(to: .group(group.id))

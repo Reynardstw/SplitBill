@@ -11,7 +11,7 @@ final class SplitBillUITests: XCTestCase {
         app.launchArguments.append("--ui-testing-signed-out")
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["SplitBill"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["SplitYuk"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Log In"].exists)
         XCTAssertTrue(app.buttons["Sign Up"].exists)
     }
